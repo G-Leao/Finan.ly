@@ -1,0 +1,11 @@
+export const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const token = { get: () => localStorage.getItem('finanly_token'), set: (t: string) => localStorage.setItem('finanly_token', t), clear: () => localStorage.removeItem('finanly_token') };
+export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = { ...(init.headers as any) };
+  if (token.get()) headers.Authorization = `Bearer ${token.get()}`;
+  if (init.body && !(init.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const r = await fetch(path, { ...init, headers });
+  if (r.status === 401 && !path.startsWith('/auth')) { token.clear(); location.reload(); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Erro na requisição');
+  return r.status === 204 ? (undefined as T) : r.json();
+}

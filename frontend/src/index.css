@@ -1,0 +1,19 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+body { @apply text-slate-300 antialiased; font-family: Figtree, system-ui, sans-serif; background: #050b1a;
+  background-image: radial-gradient(60rem 38rem at 90% -12%, rgba(59,130,246,.16), transparent 60%), radial-gradient(40rem 28rem at -8% 108%, rgba(34,211,238,.08), transparent 60%); background-attachment: fixed; }
+::selection { background: rgba(34,211,238,.28); }
+*:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+::-webkit-scrollbar { width: 8px; height: 8px } ::-webkit-scrollbar-thumb { background: #1b2a4d; border-radius: 8px }
+@layer components {
+  .display { font-family: Sora, Figtree, system-ui, sans-serif; letter-spacing: -.02em; }
+  .card { @apply rounded-[20px] border border-white/[.07] bg-navy-900/70 p-5 backdrop-blur-md transition-colors duration-200 hover:border-cyan-400/30; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-400 px-4 py-2.5 text-sm font-semibold text-navy-950 shadow-lg shadow-cyan-500/20 transition duration-200 hover:brightness-110 active:scale-[.97] disabled:pointer-events-none disabled:opacity-50; }
+  .input { @apply w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400/60 focus:bg-white/[.06] focus:ring-4 focus:ring-cyan-400/10; }
+  .skeleton { @apply rounded-2xl bg-white/5; background-image: linear-gradient(90deg, transparent, rgba(255,255,255,.07), transparent); background-size: 200% 100%; animation: shine 1.4s linear infinite; }
+}
+@keyframes shine { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+@keyframes show { from { opacity: 0 } to { opacity: 1 } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+.fade { animation: show .25s ease both; }
+.rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

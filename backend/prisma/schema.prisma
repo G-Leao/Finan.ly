@@ -1,0 +1,95 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TxType {
+  INCOME
+  EXPENSE
+  TRANSFER
+  REFUND
+}
+
+enum TxStatus {
+  CLASSIFIED
+  PENDING
+}
+
+enum TxSource {
+  PDF
+  OPEN_FINANCE
+}
+
+enum GoalKind {
+  SAVINGS
+  CATEGORY_LIMIT
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  statements   Statement[]
+  transactions Transaction[]
+  goals        Goal[]
+}
+
+model Statement {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName     String
+  bank         String?
+  pages        Int           @default(0)
+  status       String
+  error        String?
+  txCount      Int           @default(0)
+  duplicates   Int           @default(0)
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Transaction {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  statementId String?
+  statement   Statement?  @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  source      TxSource    @default(PDF)
+  bank        String?
+  date        DateTime
+  description String
+  amountCents Int
+  type        TxType
+  category    String?
+  status      TxStatus    @default(PENDING)
+  page        Int?
+  fingerprint String
+  createdAt   DateTime    @default(now())
+
+  @@unique([userId, fingerprint])
+  @@index([userId, date])
+}
+
+model Goal {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  kind        GoalKind
+  category    String?
+  targetCents Int
+  startDate   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
