@@ -1,10 +1,10 @@
 import { useState } from 'react'; import { LayoutDashboard, FileText, ListOrdered, LogOut, Brain, MessageSquare, Target, GitCompare } from 'lucide-react';
 import { token } from './api'; import { Logo, ToastHost } from './components/ui'; import Login from './pages/Login'; import Dashboard from './pages/Dashboard';
-import Statements from './pages/Statements'; import Transactions from './pages/Transactions'; import Analysis from './pages/Analysis'; import Chat from './pages/Chat'; import Goals from './pages/Goals'; import Compare from './pages/Compare';
+import Statements from './pages/Statements'; import Transactions from './pages/Transactions'; import Analysis from './pages/Analysis'; import Chat from './pages/Chat'; import Goals from './pages/Goals'; import Compare from './pages/Compare'; import Review from './pages/Review';
 const NAV = [['dash', 'Visão geral', LayoutDashboard], ['ext', 'Meus extratos', FileText], ['mov', 'Movimentações', ListOrdered], ['ia', 'Análise', Brain], ['chat', 'Chat', MessageSquare], ['goals', 'Metas', Target], ['cmp', 'Comparar', GitCompare]] as const;
 type Page = typeof NAV[number][0];
 export default function App() {
-  const [authed, setAuthed] = useState(!!token.get()); const [page, setPage] = useState<Page>('dash');
+  const [authed, setAuthed] = useState(!!token.get()); const [page, setPage] = useState<Page>('dash'); const [review, setReview] = useState<string | null>(null);
   const out = () => { token.clear(); setAuthed(false); };
   if (!authed) return <><ToastHost /><Login onDone={() => setAuthed(true)} /></>;
   return (
@@ -21,7 +21,7 @@ export default function App() {
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/5 bg-navy-950/85 px-4 py-3 backdrop-blur-xl md:hidden"><Logo />
         <button onClick={out} aria-label="Sair" className="text-slate-400"><LogOut size={20} /></button></header>
       <main key={page} className="fade mx-auto w-full max-w-6xl flex-1 p-4 pb-28 md:p-10">
-        {page === 'dash' && <Dashboard goImport={() => setPage('ext')} />}{page === 'ext' && <Statements />}{page === 'mov' && <Transactions />}
+        {page === 'dash' && <Dashboard goImport={() => setPage('ext')} />}{page === 'ext' && (review ? <Review id={review} onClose={() => setReview(null)} /> : <Statements onReview={setReview} />)}{page === 'mov' && <Transactions />}
         {page === 'ia' && <Analysis />}{page === 'chat' && <Chat />}{page === 'goals' && <Goals />}{page === 'cmp' && <Compare />}</main>
       <nav className="fixed inset-x-0 bottom-0 z-20 flex overflow-x-auto border-t border-white/5 bg-navy-950/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Principal">
         {NAV.map(([k, label, Icon]) => (<button key={k} onClick={() => setPage(k)} aria-current={page === k ? 'page' : undefined}

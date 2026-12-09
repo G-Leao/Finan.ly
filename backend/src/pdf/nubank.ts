@@ -1,0 +1,55 @@
+export type TxType = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'REFUND';
+export interface RawTx { date: Date; description: string; amountCents: number; type: TxType; page: number; uncertain?: boolean }
+export interface ParseResult { txs: RawTx[]; warnings: string[] }
+export interface BankParser { bank: string; detect(text: string): boolean; parse(pages: string[]): ParseResult }
+const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const AMT = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})';
+const toCents = (s: string) => parseInt(s.replace(/[.,]/g, ''), 10); // sem float: "1.234,56" -> 123456
+const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
+const REFUND = /estorno|reembolso|devolu[cç][aã]o/i;
+const IN_KW = /recebid|cr[eé]dito|dep[oó]sito|sal[aá]rio|rendimento|resgate|cashback/i;
+const OUT_KW = /enviad|pagamento|compra|d[eé]bito|boleto|saque|tarifa|fatura|aplica[cç][aã]o/i;
+const dateOf = (line: string): [Date, string] | null => {
+  let m = line.match(/^(\d{1,2}) (JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ) (\d{4})(.*)$/i);
+  if (m) return [new Date(Date.UTC(+m[3], MONTHS.indexOf(m[2].toUpperCase()), +m[1])), m[4]];
+  m = line.match(/^(\d{2})\/(\d{2})\/(\d{4})(.*)$/); if (m) return [new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])), m[4]];
+  return null; };
+export const nubank: BankParser = {
+  bank: 'Nubank',
+  detect: t => /nubank|nu pagamentos/i.test(t),
+  parse(pages) {
+    const txs: RawTx[] = []; const warnings: string[] = [];
+    let cur: Date | null = null, mode: 'IN' | 'OUT' | null = null; // seção "entradas/saídas" define a direção
+    let expIn = 0, expOut = 0, inSum = 0, outSum = 0, unknown = 0; let buf: string[] = []; // buf: descrição quebrada em várias linhas
+    const scan = (s: string) => {
+      const i = s.match(new RegExp('total de entradas\\s*\\+?\\s*' + AMT, 'i')); if (i) expIn += toCents(i[1]);
+      const o = s.match(new RegExp('total de sa[ií]das\\s*[-−–]?\\s*' + AMT, 'i')); if (o) expOut += toCents(o[1]); };
+    const IN_H = new RegExp('^(total de )?entradas(\\s*\\+?\\s*' + AMT + ')?$', 'i'), OUT_H = new RegExp('^(total de )?sa[ií]das(\\s*[-−–]?\\s*' + AMT + ')?$', 'i');
+    const LINE = new RegExp('^(.*?)\\s*(?:R\\$\\s*)?([+\\-−–])?\\s*' + AMT + '$');
+    pages.forEach((p, pi) => { for (const raw of p.split('\n')) {
+      let line = raw.trim(); if (!line) continue;
+      const d = dateOf(line);
+      if (d) { cur = d[0]; mode = null; buf = []; const rest = d[1].trim(); scan(rest); if (!rest || /total de/i.test(rest)) continue; line = rest; }
+      if (!cur) continue;
+      if (IN_H.test(line)) { mode = 'IN'; buf = []; scan(line); continue; }
+      if (OUT_H.test(line)) { mode = 'OUT'; buf = []; scan(line); continue; }
+      if (/^(saldo|total)/i.test(line)) { buf = []; continue; }
+      const m = line.match(LINE);
+      if (!m) { buf = [...buf, line].slice(-2); continue; }
+      const head = m[1].trim(); const desc = head || buf.join(' ').trim(); buf = []; // valor sozinho na linha usa a descrição das linhas anteriores
+      if (!desc) continue;
+      const cents = toCents(m[3]);
+      // prioridade: sinal explícito > seção do extrato > palavras-chave. Sem nenhum: não chuta.
+      let dir: 'IN' | 'OUT' | null = m[2] ? (m[2] === '+' ? 'IN' : 'OUT') : mode;
+      if (!dir) { const i = IN_KW.test(desc), o = OUT_KW.test(desc); dir = i && !o ? 'IN' : o && !i ? 'OUT' : null; }
+      const type: TxType = OWN.test(desc) ? 'TRANSFER' : REFUND.test(desc) ? 'REFUND' : dir === 'IN' ? 'INCOME' : 'EXPENSE';
+      if (dir === 'IN') inSum += cents; else if (dir === 'OUT') outSum += cents; else if (type !== 'TRANSFER') unknown++;
+      txs.push({ date: cur, description: desc, amountCents: cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER' });
+    } });
+    if (!txs.length) warnings.push('Nenhuma movimentação reconhecida: o layout do PDF pode ser diferente do esperado.');
+    if (unknown) warnings.push(`${unknown} movimentação(ões) sem direção clara (entrada ou saída): revise antes de confiar nos totais.`);
+    if (expIn && expIn !== inSum) warnings.push(`Entradas lidas (${brl(inSum)}) diferem do total do extrato (${brl(expIn)}).`);
+    if (expOut && expOut !== outSum) warnings.push(`Saídas lidas (${brl(outSum)}) diferem do total do extrato (${brl(expOut)}).`);
+    return { txs, warnings };
+  } };

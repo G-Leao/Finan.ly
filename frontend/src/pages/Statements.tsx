@@ -1,12 +1,12 @@
 import { useEffect, useState, DragEvent } from 'react'; import { UploadCloud, Trash2, FileText, X, Loader2, AlertCircle } from 'lucide-react'; import { api } from '../api'; import { toast, Skeleton } from '../components/ui';
-export default function Statements() {
+export default function Statements({ onReview }: { onReview: (id: string) => void }) {
   const [list, setList] = useState<any[] | null>(null); const [sel, setSel] = useState<File[]>([]); const [busy, setBusy] = useState(false); const [over, setOver] = useState(false);
   const load = () => api('/api/statements').then(setList); useEffect(() => { load(); }, []);
   const add = (fs: FileList | null) => { const pdfs = Array.from(fs ?? []).filter(f => f.type === 'application/pdf'); if ((fs?.length ?? 0) > pdfs.length) toast('Só aceitamos arquivos PDF.', false); setSel(p => [...p, ...pdfs]); };
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); };
   async function send() { setBusy(true); const fd = new FormData(); sel.forEach(f => fd.append('files', f));
     try { const { results } = await api('/api/statements', { method: 'POST', body: fd }); setSel([]);
-      results.forEach((r: any) => toast(r.ok ? `${r.file}: ${r.imported} movimentações importadas${r.duplicatesSkipped ? `, ${r.duplicatesSkipped} repetidas ignoradas` : ''}.` : `${r.file}: ${r.error}`, r.ok)); await load();
+      results.forEach((r: any) => toast(r.ok ? `${r.file}: ${r.imported} movimentações lidas, aguardando sua revisão${r.duplicatesSkipped ? `, ${r.duplicatesSkipped} repetidas ignoradas` : ''}.` : `${r.file}: ${r.error}`, r.ok)); results.filter((r: any) => r.warnings?.length).forEach((r: any) => toast(`${r.file}: atenção. ${r.warnings.join(' ')}`, false)); const first = results.find((r: any) => r.ok); if (first) { onReview(first.statementId); return; } await load();
     } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
   return (
     <div className="space-y-5"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Meus extratos</h1><p className="mt-1 text-sm text-slate-400">Envie quantos PDFs quiser. Se um falhar, os outros seguem normalmente.</p></header>
@@ -24,7 +24,7 @@ export default function Statements() {
           <ul className="space-y-2">{list.map(s => (
             <li key={s.id} className="card flex items-center gap-3 py-3.5"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${s.status === 'ERROR' ? 'bg-red-500/10' : 'bg-cyan-400/10'}`}>{s.status === 'ERROR' ? <AlertCircle size={18} className="text-red-300" /> : <FileText size={18} className="text-cyan-400" />}</span>
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-white">{s.fileName}</p><p className={`text-xs ${s.status === 'ERROR' ? 'text-red-300' : 'text-slate-400'}`}>
-                {s.status === 'ERROR' ? s.error : `${s.bank} · ${s.txCount} movimentações · ${s.pages} ${s.pages === 1 ? 'página' : 'páginas'}${s.duplicates ? ` · ${s.duplicates} repetidas ignoradas` : ''}`}</p></div>
-              <button aria-label={`Excluir ${s.fileName}`} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                {s.status === 'ERROR' ? s.error : `${s.bank} · ${s.txCount} movimentações · ${s.pages} ${s.pages === 1 ? 'página' : 'páginas'}${s.duplicates ? ` · ${s.duplicates} repetidas ignoradas` : ''}${s.error ? ` · Atenção: ${s.error}` : ''}`}</p></div>
+              {s.status === 'REVIEW' && <button className="btn px-3 py-1.5" onClick={() => onReview(s.id)}>Revisar</button>}<button aria-label={`Excluir ${s.fileName}`} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-300"
                 onClick={async () => { if (confirm('Excluir este extrato e todas as movimentações dele?')) { await api(`/api/statements/${s.id}`, { method: 'DELETE' }); toast('Extrato excluído.'); load(); } }}><Trash2 size={18} /></button></li>))}</ul>}</section></div>);
 }

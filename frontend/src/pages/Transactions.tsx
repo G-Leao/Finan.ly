@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, Arr
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['', 'Todos'], ['INCOME', 'Receitas'], ['EXPENSE', 'Despesas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 export default function Transactions() {
-  const [rows, setRows] = useState<any[] | null>(null); const [q, setQ] = useState(''); const [type, setType] = useState(''); const [bank, setBank] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
+  const [rows, setRows] = useState<any[] | null>(null); const [q, setQ] = useState(''); const [type, setType] = useState(''); const [bank, setBank] = useState(''); const [cat, setCat] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
   const [busy, setBusy] = useState(false); const [edit, setEdit] = useState<{ id: string; v: string } | null>(null);
-  const load = () => api(`/api/transactions?${new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(bank && { bank }), ...(min && { min }), ...(max && { max }) })}`).then(setRows);
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, type, bank, min, max]);
+  const load = () => api(`/api/transactions?${new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(bank && { bank }), ...(cat && { category: cat }), ...(min && { min }), ...(max && { max }) })}`).then(setRows);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, type, cat, bank, min, max]);
   const patch = async (id: string, body: object, msg: string) => { await api(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }); toast(msg); load(); };
   async function ai() { setBusy(true); try { const r = await api('/api/ai/categorize', { method: 'POST' }); toast(`${r.classified} classificadas pela IA. ${r.remaining} seguem pendentes.`); load(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
   const pending = rows?.filter(r => r.status === 'PENDING').length ?? 0;
@@ -15,7 +15,7 @@ export default function Transactions() {
       {pending > 0 && <button className="btn" onClick={ai} disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}Classificar pendentes com IA</button>}</div>
       <div className="card space-y-3"><div className="relative"><Search size={16} className="absolute left-3.5 top-3.5 text-slate-500" /><input className="input pl-10" placeholder="Buscar por descrição" aria-label="Buscar" value={q} onChange={e => setQ(e.target.value)} /></div>
         <div className="flex flex-wrap items-center gap-2">{TYPES.map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`rounded-full border px-3 py-1 text-xs transition-colors ${type === k ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>{l}</button>)}
-          <span className="mx-1 hidden h-4 w-px bg-white/10 sm:block" /><input className="input w-28 py-1.5" placeholder="Banco" aria-label="Banco" value={bank} onChange={e => setBank(e.target.value)} />
+          <span className="mx-1 hidden h-4 w-px bg-white/10 sm:block" /><select className="input w-40 py-1.5" aria-label="Filtrar por categoria" value={cat} onChange={e => setCat(e.target.value)}><option value="">Todas as categorias</option><option value="Pendente">Pendente</option>{CATS.map(c => <option key={c}>{c}</option>)}</select><input className="input w-28 py-1.5" placeholder="Banco" aria-label="Banco" value={bank} onChange={e => setBank(e.target.value)} />
           <input className="input w-24 py-1.5" type="number" placeholder="Mín. R$" aria-label="Valor mínimo" value={min} onChange={e => setMin(e.target.value)} /><input className="input w-24 py-1.5" type="number" placeholder="Máx. R$" aria-label="Valor máximo" value={max} onChange={e => setMax(e.target.value)} /></div></div>
       {!rows ? <div className="space-y-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-16" />)}</div> : rows.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Nada por aqui. Ajuste os filtros ou importe um extrato.</p> :
         <ul className="space-y-2">{rows.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; const Ic = t.type === 'TRANSFER' ? Repeat2 : inc ? ArrowDownLeft : ArrowUpRight; return (
@@ -26,5 +26,6 @@ export default function Transactions() {
               <p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · {t.bank} · página {t.page}</p></div>
             <select aria-label="Categoria" value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value }, 'Categoria atualizada.')} className={`rounded-full border px-3 py-1 text-xs outline-none ${t.status === 'PENDING' ? 'border-amber-400/40 bg-amber-400/10 text-amber-300' : 'border-white/10 bg-white/5 text-slate-300'}`}>
               <option value="" disabled>Pendente</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+            {t.type === 'EXPENSE' && <select aria-label="Classificação" value={t.necessity ?? ''} onChange={e => patch(t.id, { necessity: e.target.value }, 'Classificação atualizada.')} className={`rounded-full border px-3 py-1 text-xs outline-none ${t.necessity ? 'border-white/10 bg-white/5 text-slate-300' : 'border-amber-400/40 bg-amber-400/10 text-amber-300'}`}><option value="" disabled>Classificar</option><option value="ESSENTIAL">Essencial</option><option value="NON_ESSENTIAL">Não essencial</option></select>}
             <span className={`display w-28 text-right text-sm font-bold ${inc ? 'text-cyan-300' : 'text-slate-100'}`}>{t.type === 'EXPENSE' ? '−' : inc ? '+' : ''}{brl(t.amountCents)}</span></li>); })}</ul>}</div>);
 }

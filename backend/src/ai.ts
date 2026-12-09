@@ -11,7 +11,7 @@ async function openai(body: object) {
 }
 const R = (c: number) => Math.round(c) / 100;
 const load = (userId: string, r: Range) => prisma.transaction.findMany({ // sempre filtrado por usuário; transferências ficam fora
-  where: { userId, type: { not: 'TRANSFER' }, date: { gte: r.from, lte: r.to } }, select: { date: true, amountCents: true, type: true, category: true, description: true } });
+  where: { userId, confirmed: true, type: { not: 'TRANSFER' }, date: { gte: r.from, lte: r.to } }, select: { date: true, amountCents: true, type: true, category: true, description: true } });
 const exp = (t: { type: string; amountCents: number }) => t.type === 'REFUND' ? -t.amountCents : t.amountCents;
 const month = (d: Date) => d.toISOString().slice(0, 7);
 export async function summary(userId: string, r: Range) {

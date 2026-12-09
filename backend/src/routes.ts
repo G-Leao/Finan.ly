@@ -1,28 +1,40 @@
 import { Router } from 'express'; import multer from 'multer'; import crypto from 'crypto'; import { z } from 'zod';
-import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { categorize } from './categorize';
+import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { suggest, keyOf, Necessity } from './categorize';
 export const api = Router();
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
 const uid = (req: any): string => req.userId;
 const TYPES = ['INCOME','EXPENSE','TRANSFER','REFUND'] as const;
+const NEC = z.enum(['ESSENTIAL', 'NON_ESSENTIAL']).nullable();
+type Change = { category?: string; description?: string; type?: typeof TYPES[number]; necessity?: Necessity | null };
+async function applyChange(userId: string, cur: any, b: Change) { // só despesa tem Essencial/Não essencial; correção do usuário vira preferência
+  const type = b.type ?? cur.type; const category = b.category ?? cur.category;
+  const necessity = type === 'EXPENSE' ? (b.necessity !== undefined ? b.necessity : cur.necessity) : null;
+  const up = await prisma.transaction.update({ where: { id: cur.id }, data: { description: b.description ?? cur.description, type, category, necessity, status: category ? 'CLASSIFIED' : 'PENDING', uncertain: b.type ? false : cur.uncertain } });
+  if (type === 'EXPENSE' && category && necessity) { const key = keyOf(up.description);
+    if (key.length >= 3) await prisma.preference.upsert({ where: { userId_key: { userId, key } }, update: { category, necessity }, create: { userId, key, category, necessity } }); }
+  return up; }
 api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
   const files = (req.files as Express.Multer.File[]) ?? []; const results = [];
-  for (const f of files) { // falha em um arquivo não bloqueia os demais
+  const prefs = new Map((await prisma.preference.findMany({ where: { userId: uid(req) } })).map(p => [p.key, { category: p.category, necessity: p.necessity as Necessity | null }]));
+  for (const f of files) { // nada vai ao dashboard: tudo entra como "em revisão" até o usuário confirmar
+    let logError = true;
     try {
-      const { bank, pages, txs } = await parsePdf(f.buffer);
-      const seen = new Map<string, number>();
-      const st = await prisma.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'PROCESSED' } });
+      const fileHash = crypto.createHash('sha256').update(f.buffer).digest('hex');
+      if (await prisma.statement.findFirst({ where: { userId: uid(req), fileHash } })) { logError = false; throw new Error('Este arquivo já foi importado'); }
+      const { bank, pages, txs, warnings } = await parsePdf(f.buffer); const seen = new Map<string, number>();
       const rows = txs.map(t => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
-        const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); const cat = categorize(t.description, t.type);
-        return { userId: uid(req), statementId: st.id, bank, date: t.date, description: t.description, amountCents: t.amountCents, type: t.type,
-          category: cat, status: cat ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page,
+        const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); const s = suggest(t.description, t.type, prefs);
+        return { userId: uid(req), bank, date: t.date, description: t.description, amountCents: t.amountCents, type: t.type, category: s.category, necessity: s.necessity,
+          status: s.category && !t.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: !!t.uncertain, confirmed: false,
           fingerprint: crypto.createHash('sha256').update(`${uid(req)}|${base}|${n}`).digest('hex') }; });
-      const r = await prisma.transaction.createMany({ data: rows, skipDuplicates: true });
-      const dup = rows.length - r.count;
-      await prisma.statement.update({ where: { id: st.id }, data: { duplicates: dup, txCount: r.count } });
-      results.push({ file: f.originalname, ok: true, imported: r.count, duplicatesSkipped: dup });
+      const st = await prisma.$transaction(async tx => { // tudo ou nada
+        const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
+        const r = await tx.transaction.createMany({ data: rows.map(r => ({ ...r, statementId: s.id })), skipDuplicates: true });
+        return tx.statement.update({ where: { id: s.id }, data: { txCount: r.count, duplicates: rows.length - r.count } }); });
+      results.push({ file: f.originalname, ok: true, statementId: st.id, imported: st.txCount, duplicatesSkipped: st.duplicates, warnings });
     } catch (e: any) {
-      await prisma.statement.create({ data: { userId: uid(req), fileName: f.originalname, status: 'ERROR', error: e.message } });
+      if (logError) await prisma.statement.create({ data: { userId: uid(req), fileName: f.originalname, status: 'ERROR', error: e.message } });
       results.push({ file: f.originalname, ok: false, error: e.message }); } }
   res.json({ results }); } catch (e) { next(e); } });
 api.get('/statements', async (req, res) => res.json(await prisma.statement.findMany({ where: { userId: uid(req) }, orderBy: { createdAt: 'desc' } })));
@@ -30,18 +42,34 @@ api.delete('/statements/:id', async (req, res) => { // cascade remove as transa�
   const r = await prisma.statement.deleteMany({ where: { id: req.params.id, userId: uid(req) } }); res.status(r.count ? 204 : 404).end(); });
 api.get('/transactions', async (req, res, next) => { try {
   const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().optional(), type: z.enum(TYPES).optional(), q: z.string().optional(), bank: z.string().optional(), min: z.coerce.number().optional(), max: z.coerce.number().optional() }).parse(req.query);
-  res.json(await prisma.transaction.findMany({ where: { userId: uid(req), type: q.type, category: q.category, bank: q.bank,
+  res.json(await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: q.type, category: q.category === 'Pendente' ? null : q.category, bank: q.bank,
     amountCents: { gte: q.min !== undefined ? Math.round(q.min * 100) : undefined, lte: q.max !== undefined ? Math.round(q.max * 100) : undefined },
     date: { gte: q.from, lte: q.to }, description: q.q ? { contains: q.q, mode: 'insensitive' } : undefined }, orderBy: { date: 'desc' }, take: 500 }));
 } catch (e) { next(e); } });
 api.patch('/transactions/:id', async (req, res, next) => { try {
-  const b = z.object({ category: z.string().max(40).optional(), description: z.string().max(200).optional(), type: z.enum(TYPES).optional() }).parse(req.body);
-  const r = await prisma.transaction.updateMany({ where: { id: req.params.id, userId: uid(req) }, data: { ...b, ...(b.category ? { status: 'CLASSIFIED' } : {}) } });
-  res.status(r.count ? 200 : 404).json({ updated: r.count }); } catch (e) { next(e); } });
-api.get('/summary', async (req, res) => { // transferências ficam fora; estornos abatem despesas
-  const tx = await prisma.transaction.findMany({ where: { userId: uid(req), type: { not: 'TRANSFER' } }, select: { date: true, amountCents: true, type: true, category: true } });
-  let income = 0, expense = 0; const byCat: Record<string, number> = {}, byMonth: Record<string, { income: number; expense: number }> = {};
+  const b = z.object({ category: z.string().max(40).optional(), description: z.string().max(200).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
+  const cur = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!cur) return res.status(404).json({ error: 'Não encontrada' });
+  res.json(await applyChange(uid(req), cur, b)); } catch (e) { next(e); } });
+api.post('/transactions/bulk', async (req, res, next) => { try {
+  const b = z.object({ ids: z.array(z.string()).min(1).max(500), category: z.string().max(40).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
+  const rows = await prisma.transaction.findMany({ where: { id: { in: b.ids }, userId: uid(req) } }); const out = [];
+  for (const cur of rows) out.push(await applyChange(uid(req), cur, { category: b.category, type: b.type, necessity: b.necessity }));
+  res.json(out); } catch (e) { next(e); } });
+api.get('/statements/:id/review', async (req, res) => {
+  const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
+  res.json({ statement: st, items: await prisma.transaction.findMany({ where: { statementId: st.id, userId: uid(req) }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }) }); });
+api.post('/statements/:id/confirm', async (req, res, next) => { try {
+  const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
+  if (st.status !== 'REVIEW') return res.status(409).json({ error: 'Este extrato já foi confirmado' });
+  const missing = await prisma.transaction.count({ where: { statementId: st.id, OR: [{ uncertain: true }, { type: 'EXPENSE', necessity: null }] } });
+  if (missing) return res.status(409).json({ error: `${missing} movimentação(ões) ainda precisam de revisão`, missing });
+  await prisma.$transaction([prisma.transaction.updateMany({ where: { statementId: st.id }, data: { confirmed: true } }), prisma.statement.update({ where: { id: st.id }, data: { status: 'PROCESSED' } })]);
+  res.json({ ok: true }); } catch (e) { next(e); } });
+api.get('/summary', async (req, res) => { // só confirmadas; transferências fora; estornos abatem despesas
+  const tx = await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: { not: 'TRANSFER' } }, select: { date: true, amountCents: true, type: true, category: true, necessity: true } });
+  let income = 0, expense = 0; const byCat: Record<string, number> = {}, byMonth: Record<string, { income: number; expense: number }> = {}; const nec = { essential: 0, nonEssential: 0, unclassified: 0 };
   for (const t of tx) { const m = t.date.toISOString().slice(0, 7); const b = (byMonth[m] ??= { income: 0, expense: 0 });
     if (t.type === 'INCOME') { income += t.amountCents; b.income += t.amountCents; }
-    else { const v = t.type === 'REFUND' ? -t.amountCents : t.amountCents; expense += v; b.expense += v; const c = t.category ?? 'Pendente'; byCat[c] = (byCat[c] ?? 0) + v; } }
-  res.json({ income, expense, net: income - expense, savingsRate: income ? (income - expense) / income : null, byCat, byMonth, empty: tx.length === 0 }); });
+    else { const v = t.type === 'REFUND' ? -t.amountCents : t.amountCents; expense += v; b.expense += v; const c = t.category ?? 'Pendente'; byCat[c] = (byCat[c] ?? 0) + v;
+      if (t.type === 'EXPENSE') { if (t.necessity === 'ESSENTIAL') nec.essential += v; else if (t.necessity === 'NON_ESSENTIAL') nec.nonEssential += v; else nec.unclassified += v; } } }
+  res.json({ income, expense, net: income - expense, savingsRate: income ? (income - expense) / income : null, byCat, byMonth, nec, empty: tx.length === 0 }); });

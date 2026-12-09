@@ -31,6 +31,7 @@ export default function Dashboard({ goImport }: { goImport: () => void }) {
           <Tooltip contentStyle={{ background: 'rgba(10,20,40,.96)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, fontSize: 12 }} formatter={(v: number) => money(v)} />
           <Area type="monotone" dataKey="Receitas" stroke="#22d3ee" strokeWidth={2.5} fill="url(#gr)" /><Area type="monotone" dataKey="Despesas" stroke="#3b82f6" strokeWidth={2.5} fill="url(#gd)" /></AreaChart></ResponsiveContainer></div>
       </section>
+      <Necessity s={s} />
       <div className="grid gap-5 lg:grid-cols-5">
         <section className="card lg:col-span-2"><h2 className="display mb-4 font-semibold text-white">Para onde foi o dinheiro</h2>
           <ul className="space-y-4">{cats.map(c => <li key={c.name}><div className="mb-1.5 flex justify-between text-sm"><span className={c.name === 'Pendente' ? 'text-amber-300' : 'text-slate-200'}>{c.name}</span>
@@ -43,4 +44,15 @@ export default function Dashboard({ goImport }: { goImport: () => void }) {
             ? <p className="text-sm text-slate-500">Nada recorrente ainda. Importe mais meses para o Finanly reconhecer padrões.</p>
             : <ul className="divide-y divide-white/5">{ins.recurring.slice(0, 6).map((t: any, i: number) => <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span className="min-w-0 flex-1 truncate">{t.descricao}</span><span className="text-slate-400">{money(t.valorMedio)}<span className="text-slate-600"> em {t.meses} meses</span></span></li>)}</ul>}</div></section>
       </div></div>);
+}
+
+function Necessity({ s }: { s: any }) {
+  const { essential: e, nonEssential: n, unclassified: u } = s.nec; const base = e + n + u; if (!base) return null;
+  const items = [['Essenciais', e, 'bg-blue-500', 'Moradia, saúde, transporte e o que sustenta a rotina'], ['Não essenciais', n, 'bg-cyan-400', 'Conforto, lazer e escolhas pessoais'], ['Sem classificação', u, 'bg-slate-500', 'Despesas antigas aguardando revisão']].filter(i => i[1] > 0 || i[0] !== 'Sem classificação');
+  return (
+    <section className="card"><h2 className="display mb-4 font-semibold text-white">Como você usa o dinheiro</h2>
+      <div className="flex h-3 overflow-hidden rounded-full bg-white/5">{items.map(([l, v, c]: any) => <div key={l} className={`${c} transition-all duration-1000`} style={{ width: `${(v / base) * 100}%` }} />)}</div>
+      <dl className="mt-5 grid gap-4 sm:grid-cols-3">{items.map(([l, v, c, d]: any) => <div key={l}><dt className="flex items-center gap-2 text-sm text-slate-400"><i className={`h-2 w-2 rounded-full ${c}`} />{l}</dt>
+        <dd className="display mt-1 text-lg font-bold text-white">{money(v / 100)} <span className="text-sm font-medium text-slate-500">{((v / base) * 100).toFixed(0)}%</span></dd>
+        <p className="text-xs text-slate-500">{d}{s.income && l === 'Essenciais' ? `. Compromete ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}{s.income && l === 'Não essenciais' ? `. Equivale a ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}</p></div>)}</dl></section>);
 }

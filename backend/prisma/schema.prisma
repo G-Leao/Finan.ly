@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -25,6 +24,11 @@ enum TxSource {
   OPEN_FINANCE
 }
 
+enum Necessity {
+  ESSENTIAL
+  NON_ESSENTIAL
+}
+
 enum GoalKind {
   SAVINGS
   CATEGORY_LIMIT
@@ -39,6 +43,7 @@ model User {
   statements   Statement[]
   transactions Transaction[]
   goals        Goal[]
+  prefs        Preference[]
 }
 
 model Statement {
@@ -52,29 +57,34 @@ model Statement {
   error        String?
   txCount      Int           @default(0)
   duplicates   Int           @default(0)
+  fileHash     String?
   createdAt    DateTime      @default(now())
   transactions Transaction[]
 
+  @@unique([userId, fileHash])
   @@index([userId])
 }
 
 model Transaction {
-  id          String      @id @default(cuid())
+  id          String     @id @default(cuid())
   userId      String
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   statementId String?
-  statement   Statement?  @relation(fields: [statementId], references: [id], onDelete: Cascade)
-  source      TxSource    @default(PDF)
+  statement   Statement? @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  source      TxSource   @default(PDF)
   bank        String?
   date        DateTime
   description String
   amountCents Int
   type        TxType
   category    String?
-  status      TxStatus    @default(PENDING)
+  status      TxStatus   @default(PENDING)
   page        Int?
+  necessity   Necessity?
+  confirmed   Boolean    @default(true)
+  uncertain   Boolean    @default(false)
   fingerprint String
-  createdAt   DateTime    @default(now())
+  createdAt   DateTime   @default(now())
 
   @@unique([userId, fingerprint])
   @@index([userId, date])
@@ -92,4 +102,15 @@ model Goal {
   createdAt   DateTime @default(now())
 
   @@index([userId])
+}
+
+model Preference {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  category  String?
+  necessity Necessity?
+
+  @@unique([userId, key])
 }

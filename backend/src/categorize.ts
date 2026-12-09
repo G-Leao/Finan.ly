@@ -1,7 +1,16 @@
-const RULES: [RegExp, string][] = [
-  [/ifood|restaurante|mercado|supermerc|padaria|lanch/i, 'Alimentação'], [/uber|99|posto|combust|estacionamento/i, 'Transporte'],
-  [/netflix|spotify|prime|assinatura|youtube/i, 'Assinaturas'], [/farmácia|drogaria|hospital|clínica/i, 'Saúde'],
-  [/aluguel|condomínio|energia|água|internet/i, 'Moradia'], [/escola|curso|faculdade|udemy/i, 'Educação'],
-  [/salário|folha pagamento/i, 'Salário'], [/cdb|tesouro|rendimento|investimento/i, 'Investimentos']];
-export const categorize = (d: string, type: string) =>
-  type === 'TRANSFER' ? 'Transferências' : RULES.find(([r]) => r.test(d))?.[1] ?? null; // null => pendente
+export type Necessity = 'ESSENTIAL' | 'NON_ESSENTIAL';
+export interface Suggestion { category: string | null; necessity: Necessity | null; source: 'user' | 'rule' | null }
+const E: Necessity = 'ESSENTIAL', N: Necessity = 'NON_ESSENTIAL';
+const RULES: [RegExp, string, Necessity | null][] = [ // sugestões, nunca decisões: o usuário revisa tudo antes de confirmar
+  [/supermerc|mercado|padaria|hortifruti|a[cç]ougue/i, 'Alimentação', E], [/ifood|rappi|restaurante|lanchonete|pizzaria|burger|sorvete/i, 'Alimentação', N],
+  [/uber|99 ?pop|99app|posto|combust|estacionamento|[oô]nibus|metr[oô]|bilhete/i, 'Transporte', E], [/netflix|spotify|prime video|disney|hbo|youtube|assinatura/i, 'Assinaturas', N],
+  [/steam|playstation|xbox|nintendo|cinema|ingresso/i, 'Lazer', N], [/amazon|shopee|mercado ?livre|shein|magalu|americanas/i, 'Compras', N],
+  [/farm[aá]cia|drogaria|droga ?raia|hospital|cl[ií]nica|laborat/i, 'Saúde', E], [/aluguel|condom[ií]nio|energia|copel|sanepar|[aá]gua|internet/i, 'Moradia', E],
+  [/escola|curso|faculdade|unicesumar|udemy|alura/i, 'Educação', E], [/cdb|tesouro|investimento|rdb/i, 'Investimentos', null], [/sal[aá]rio|folha pagamento/i, 'Salário', null]];
+export const keyOf = (d: string) => d.toLowerCase().replace(/[\d./*\-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+export function suggest(desc: string, type: string, prefs: Map<string, { category: string | null; necessity: Necessity | null }>): Suggestion {
+  if (type === 'TRANSFER') return { category: 'Transferências', necessity: null, source: 'rule' };
+  const p = prefs.get(keyOf(desc)); if (p) return { category: p.category, necessity: type === 'EXPENSE' ? p.necessity : null, source: 'user' };
+  const r = RULES.find(([re]) => re.test(desc)); if (!r) return { category: null, necessity: null, source: null }; // desconhecido: sem chute
+  return { category: r[1], necessity: type === 'EXPENSE' ? r[2] : null, source: 'rule' };
+}

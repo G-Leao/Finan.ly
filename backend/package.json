@@ -6,7 +6,8 @@
   "build": "tsc",
   "start": "node dist/index.js",
   "migrate": "prisma migrate dev",
-  "test": "vitest run"
+  "test": "vitest run",
+  "inspect": "tsx src/inspect.ts"
  },
  "dependencies": {
   "@prisma/client": "^5.22.0",
