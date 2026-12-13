@@ -1,7 +1,7 @@
-import { useState } from 'react'; import { Download, Trash2, ShieldCheck } from 'lucide-react'; import { api, token } from '../api'; import { toast } from '../components/ui';
+import { useState } from 'react'; import { Download, Trash2, ShieldCheck } from 'lucide-react'; import { api, token, API } from '../api'; import { toast } from '../components/ui';
 export default function Privacy({ onDeleted }: { onDeleted: () => void }) {
   const [pw, setPw] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
-  async function exportar() { const r = await fetch('/api/me/export', { headers: { Authorization: `Bearer ${token.get()}` } });
+  async function exportar() { const r = await fetch(API + '/api/me/export', { headers: { Authorization: `Bearer ${token.get()}` } });
     if (!r.ok) return toast('Não foi possível exportar seus dados.', false);
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'finanly-meus-dados.json'; a.click(); URL.revokeObjectURL(url); }
   async function apagar() { setBusy(true); try { await api('/api/me', { method: 'DELETE', body: JSON.stringify({ password: pw }) }); toast('Conta e dados apagados.'); onDeleted(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
