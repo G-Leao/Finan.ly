@@ -1,23 +1,9 @@
-# Environment variables
+node_modules/
+dist/
 .env
 .env.*
 !.env.example
-
-# Dependencies
-node_modules/
-
-# Build
-dist/
-build/
-
-# Logs
+*.pdf
 *.log
-npm-debug.log*
-
-# OS
 .DS_Store
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
+coverage/
