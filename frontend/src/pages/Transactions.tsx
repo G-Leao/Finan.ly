@@ -34,7 +34,7 @@ export default function Transactions() {
       {!rows ? <div className="space-y-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-16" />)}</div> : rows.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Nada por aqui. Ajuste os filtros ou importe um extrato.</p> :
         <ul className="space-y-2">{rows.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; const Ic = t.type === 'TRANSFER' ? Repeat2 : inc ? ArrowDownLeft : ArrowUpRight; return (
           <li key={t.id} className="card flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${inc ? 'bg-cyan-400/10 text-cyan-400' : 'bg-white/5 text-slate-400'}`}><Ic size={18} /></span>
-            <div className="min-w-0 flex-1 basis-48">{edit?.id === t.id
+            <div className="min-w-0 flex-1 basis-48">{edit && edit.id === t.id
               ? <input autoFocus className="input py-1" value={edit.v} maxLength={200} onChange={e => setEdit({ id: t.id, v: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setEdit(null); if (e.key === 'Enter' && edit.v.trim()) { patch(t.id, { description: edit.v.trim() }, 'Descrição atualizada.'); setEdit(null); } }} onBlur={() => setEdit(null)} />
               : <p className="group flex items-center gap-2 truncate text-sm font-medium text-white"><span className="truncate">{t.description}</span><button aria-label="Corrigir descrição" onClick={() => setEdit({ id: t.id, v: t.description })} className="text-slate-600 transition-colors hover:text-cyan-400"><Pencil size={13} /></button></p>}
               <p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · {t.bank} · página {t.page}</p></div>

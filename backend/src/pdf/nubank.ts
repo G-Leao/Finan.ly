@@ -1,5 +1,5 @@
 export type TxType = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'REFUND';
-export interface RawTx { date: Date; description: string; amountCents: number; type: TxType; page: number; uncertain?: boolean }
+export interface RawTx { date: Date; description: string; amountCents: number; type: TxType; page: number; uncertain?: boolean; reason?: string }
 export interface ParseResult { txs: RawTx[]; warnings: string[] }
 export interface BankParser { bank: string; detect(text: string): boolean; parse(pages: string[]): ParseResult }
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -25,7 +25,7 @@ export const nubank: BankParser = {
     const scan = (s: string) => {
       const i = s.match(new RegExp('total de entradas\\s*\\+?\\s*' + AMT, 'i')); if (i) expIn += toCents(i[1]);
       const o = s.match(new RegExp('total de sa[ií]das\\s*[-−–]?\\s*' + AMT, 'i')); if (o) expOut += toCents(o[1]); };
-    const IN_H = new RegExp('^(total de )?entradas(\\s*\\+?\\s*' + AMT + ')?$', 'i'), OUT_H = new RegExp('^(total de )?sa[ií]das(\\s*[-−–]?\\s*' + AMT + ')?$', 'i');
+    const IN_H = new RegExp('^(total de )?(entradas|cr[eé]ditos)(\\s*\\+?\\s*' + AMT + ')?$', 'i'), OUT_H = new RegExp('^(total de )?(sa[ií]das|d[eé]bitos)(\\s*[-−–]?\\s*' + AMT + ')?$', 'i');
     const LINE = new RegExp('^(.*?)\\s*(?:R\\$\\s*)?([+\\-−–])?\\s*' + AMT + '$');
     pages.forEach((p, pi) => { for (const raw of p.split('\n')) {
       let line = raw.trim(); if (!line) continue;
@@ -41,11 +41,12 @@ export const nubank: BankParser = {
       if (!desc) continue;
       const cents = toCents(m[3]);
       // prioridade: sinal explícito > seção do extrato > palavras-chave. Sem nenhum: não chuta.
-      let dir: 'IN' | 'OUT' | null = m[2] ? (m[2] === '+' ? 'IN' : 'OUT') : mode;
-      if (!dir) { const i = IN_KW.test(desc), o = OUT_KW.test(desc); dir = i && !o ? 'IN' : o && !i ? 'OUT' : null; }
+      let dir: 'IN' | 'OUT' | null = mode, reason = mode ? 'seção do PDF' : ''; // o que o próprio PDF declara (Entradas/Saídas) vale mais que sinal e palavra
+      if (!dir && m[2]) { dir = m[2] === '+' ? 'IN' : 'OUT'; reason = 'sinal'; }
+      if (!dir) { const i = IN_KW.test(desc), o = OUT_KW.test(desc); dir = i && !o ? 'IN' : o && !i ? 'OUT' : null; if (dir) reason = 'palavra-chave'; }
       const type: TxType = OWN.test(desc) ? 'TRANSFER' : REFUND.test(desc) ? 'REFUND' : dir === 'IN' ? 'INCOME' : 'EXPENSE';
       if (dir === 'IN') inSum += cents; else if (dir === 'OUT') outSum += cents; else if (type !== 'TRANSFER') unknown++;
-      txs.push({ date: cur, description: desc, amountCents: cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER' });
+      txs.push({ date: cur, description: desc, amountCents: cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER', reason: reason || 'indefinido' });
     } });
     if (!txs.length) warnings.push('Nenhuma movimentação reconhecida: o layout do PDF pode ser diferente do esperado.');
     if (unknown) warnings.push(`${unknown} movimentação(ões) sem direção clara (entrada ou saída): revise antes de confiar nos totais.`);
