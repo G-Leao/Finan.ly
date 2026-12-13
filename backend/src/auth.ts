@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken'; import { z } from
 import { prisma } from './db';
 const secret = process.env.JWT_SECRET ?? '';
 if (secret.length < 32) throw new Error('JWT_SECRET ausente ou curto (mín. 32 caracteres)');
-const sign = (id: string) => jwt.sign({ sub: id }, secret, { expiresIn: '7d', algorithm: 'HS256' });
+const sign = (id: string) => jwt.sign({ sub: id }, secret, { expiresIn: '12h', algorithm: 'HS256' });
 export const router = Router();
 const creds = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(8).max(100), name: z.string().min(1).max(80).optional() });
 router.post('/register', async (req, res, next) => { try {
