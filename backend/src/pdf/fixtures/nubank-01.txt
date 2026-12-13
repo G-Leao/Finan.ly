@@ -1,0 +1,75 @@
+--- página 1 ---
+ xxxxxxx xxxx xxxx xxxxx xx xxxxx
+ •••.999.999-••   9999  xxx xxxxxxx xxxxx
+99999999-9
+ x  99 DE xxxxxxxx DE 9999 99 DE xxxxxxxx DE 9999 xxxxxxx xx R$
+  Saldo xxxxx do xxxxxxx
+  R$ 999,99
+  Saldo xxxxxxx
+  xxxxxxxxxx xxxxxxx
+  Total de entradas
+  Total de saídas
+Saldo xxxxx do xxxxxxx
+  99,99
+  +9,99
+  +9.999,99
+  -9.999,99
+999,99
+xxxxxxxxxxxxx
+99 SET 9999 Total de entradas + 99,99
+Transferência Recebida xxxxx xxxx de xxxxxxxx xxxx xxxx - •••.999.999-•• -
+xx xxxxxxxxxx - xx (9999) xxxxxxx: 9 xxxxx:
+99999999-9
+99,99
+Total de saídas - 99,99
+Transferência enviada pelo Pix xxxxx xxxxxxx - 99.999.999/9999-99 - xxxx
+xxxxxxxx x.x. (9999) xxxxxxx: 9999 xxxxx:
+99999-9
+99,99
+Compra no débito xxx*xxxxxxxx x xxxxxxx 99,99
+99 SET 9999 Total de entradas + 999,99
+Estorno - Compra no débito xxx*xxxxxxxx x xxxxxxx 99,99
+xxxxxxx xxx 999,99
+xxxxxxx xxx 99,99
+xxxxxxxxx xxxxxxx xxxxx 9999 9,99
+Total de saídas - 999,99
+Compra no débito xxx*xxxxxxxx x xxxxxxx 99,99
+xxxxxxxxx xxxxxxx xxxxx 9999 999,99
+xxx xxxxxx xxxxxx? xxxxx xxx xxxxxxxx xxxx xxxxx xxxx de xxxxxxxxxxx pelo xxxx do xxx xx xxxxx 9999 9999 (xxxxxxxx x xxxxxxx
+xxxxxxxxxxxxxx) xx 9999 999 9999 (xxxxxx xxxxxxxxxxx). xxxxxxxxxxx 99x.
+xxxxxxx xxxxxx dia 99 de xxxxxxxx de 9999 xx 99:99 9  de  99
+--- página 2 ---
+ xxxxxxx xxxx xxxx xxxxx xx xxxxx
+ •••.999.999-••   9999  xxx xxxxxxx xxxxx
+99999999-9
+ x  99 DE xxxxxxxx DE 9999 99 DE xxxxxxxx DE 9999 xxxxxxx xx R$
+99 SET 9999 Total de entradas + 99,99
+xxxxxxx xxx 99,99
+Total de saídas - 99,99
+Compra no débito xx *xxxxxxxxx99 99,99
+Transferência enviada pelo Pix xxxxx xxxxxxx - 99.999.999/9999-99 - xxxx
+xxxxxxxx x.x. (9999) xxxxxxx: 9999 xxxxx:
+99999-9
+99,99
+Transferência enviada pelo Pix xxxxx xxxx de xxxxxxxx xxxx xxxx - •••.999.999-•• -
+xx xxxxxxxxxx - xx (9999) xxxxxxx: 9 xxxxx:
+99999999-9
+9,99
+99 SET 9999 Total de entradas + 9.999,99
+xxxxxxx xxx 9,99
+xxxxxxx xxx 99,99
+Transferência recebida pelo Pix xxxxxxx xxx xxxx xxxxx xx xxxxx - •••.
+999.999-•• - xxxx xxxxxxx xxxxxx xxxxxx x
+xxxxxx xxxxxxxx xx/xx xxxxxxx: 999 xxxxx:
+99999-9
+9.999,99
+Total de saídas - 999,99
+Pagamento de xxxxxx 9,99
+Transferência enviada pelo Pix xxxxxxx xxxxxxxxx xx xxxxx xxxxx
+99999999999 - 99.999.999/9999-99 - xxxx
+xxxxxxx xxxxxx xxxxxx x xxxxxx xxxxxxxx xx
+/xx xxxxxxx: 999 xxxxx: 99999-9
+9,99
+xxx xxxxxx xxxxxx? xxxxx xxx xxxxxxxx xxxx xxxxx xxxx de xxxxxxxxxxx pelo xxxx do xxx xx xxxxx 9999 9999 (xxxxxxxx x xxxxxxx
+xxxxxxxxxxxxxx) xx 9999 999 9999 (xxxxxx xxxxxxxxxxx). xxxxxxxxxxx 99x.
+xxxxxxx xxxxxx dia 99 de xxxxxxxx de 9999 xx 99:99 9  de  99

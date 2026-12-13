@@ -26,3 +26,10 @@ describe('parser Nubank, layouts alternativos', () => {
     expect(r.txs.map(t => t.type)).toEqual(['INCOME', 'EXPENSE']);
   });
 });
+describe('parser Nubank, formato real (descrição em várias linhas)', () => {
+  it('lê o tipo na 1ª linha e ignora "NU PAGAMENTOS" do banco', () => {
+    const r = run('12 SET 2025 Total de entradas + 110,00\nTransferência Recebida Fulano de Tal - •••.123.456-•• -\nNU PAGAMENTOS S.A. - INSTITUIÇÃO DE PAGAMENTO (0260) Agência: 1 Conta:\n12345678-9\n100,00\nEstorno - Compra no débito Padaria 10,00\nTotal de saídas - 80,00\nCompra no débito Padaria 50,00\nResgate RDB 30,00');
+    expect(r.txs.map(t => [t.type, t.amountCents])).toEqual([['INCOME', 10000], ['REFUND', 1000], ['EXPENSE', 5000], ['TRANSFER', 3000]]);
+    expect(r.warnings).toEqual([]);
+  });
+});
