@@ -1,5 +1,5 @@
 export type Necessity = 'ESSENTIAL' | 'NON_ESSENTIAL';
-export interface Suggestion { category: string | null; necessity: Necessity | null; source: 'user' | 'rule' | null }
+export interface Suggestion { category: string | null; necessity: Necessity | null; source: 'user' | 'rule' | 'auto' | null }
 const E: Necessity = 'ESSENTIAL', N: Necessity = 'NON_ESSENTIAL';
 const RULES: [RegExp, string, Necessity | null][] = [ // sugestões, nunca decisões: o usuário revisa tudo antes de confirmar
   [/supermerc|mercado|padaria|hortifruti|a[cç]ougue/i, 'Alimentação', E], [/ifood|rappi|restaurante|lanchonete|pizzaria|burger|sorvete/i, 'Alimentação', N],
@@ -13,6 +13,6 @@ export function suggest(desc: string, type: string, prefs: Map<string, { categor
   if (type === 'TRANSFER') return { category: 'Transferências', necessity: null, source: 'rule' };
   const nd = norm(desc); // regra do usuário: igualdade ou trecho contido (a mais específica vence)
   const p = prefs.get(keyOf(desc)) ?? [...prefs].filter(([k]) => k.length >= 3 && nd.includes(k)).sort((a, b) => b[0].length - a[0].length)[0]?.[1]; if (p) return { category: p.category, necessity: type === 'EXPENSE' ? p.necessity : null, source: 'user' };
-  const r = RULES.find(([re]) => re.test(desc)); if (!r) return { category: null, necessity: null, source: null }; // desconhecido: sem chute
+  const r = RULES.find(([re]) => re.test(desc)); if (!r) return { category: 'Outros', necessity: type === 'EXPENSE' ? N : null, source: 'auto' }; // desconhecido: palpite marcado como "estimado", o usuário muda quando quiser
   return { category: r[1], necessity: type === 'EXPENSE' ? r[2] : null, source: 'rule' };
 }

@@ -6,6 +6,8 @@ const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, f
 const uid = (req: any): string => req.userId;
 const TYPES = ['INCOME','EXPENSE','TRANSFER','REFUND'] as const;
 const NEC = z.enum(['ESSENTIAL', 'NON_ESSENTIAL']).nullable();
+const blank = (v: unknown) => (v === '' ? undefined : v); // campo vazio de formulário conta como "não enviado"
+const changeShape = { category: z.preprocess(blank, z.string().max(40).optional()), description: z.preprocess(blank, z.string().max(200).optional()), type: z.preprocess(blank, z.enum(TYPES).optional()), necessity: z.preprocess(blank, NEC.optional()) };
 type Change = { category?: string; description?: string; type?: typeof TYPES[number]; necessity?: Necessity | null };
 async function applyChange(userId: string, cur: any, b: Change) { // só despesa tem Essencial/Não essencial; correção do usuário vira preferência
   const type = b.type ?? cur.type; const category = b.category ?? cur.category;
@@ -30,7 +32,7 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
       const rows = txs.map(t => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
         const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); const s = suggest(t.description, t.type, prefs);
         return { userId: uid(req), bank, date: t.date, description: t.description, amountCents: t.amountCents, type: t.type, category: s.category, necessity: s.necessity,
-          status: s.category && !t.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: !!t.uncertain, confirmed: false,
+          status: (s.source === 'user' || s.source === 'rule') && !t.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: !!t.uncertain, confirmed: false,
           fingerprint: crypto.createHash('sha256').update(`${uid(req)}|${base}|${n}`).digest('hex') }; });
       const st = await prisma.$transaction(async tx => { // tudo ou nada
         const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
@@ -61,16 +63,20 @@ api.get('/transactions', async (req, res, next) => { try {
     date: { gte: q.from, lte: q.to }, description: q.q ? { contains: q.q, mode: 'insensitive' } : undefined }, orderBy: { date: 'desc' }, take: 500 }));
 } catch (e) { next(e); } });
 api.patch('/transactions/:id', async (req, res, next) => { try {
-  const b = z.object({ category: z.string().max(40).optional(), description: z.string().max(200).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
+  const b = z.object({ ...changeShape, applyToSimilar: z.boolean().optional() }).parse(req.body);
   const cur = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!cur) return res.status(404).json({ error: 'Não encontrada' });
-  res.json(await applyChange(uid(req), cur, b)); } catch (e) { next(e); } });
+  const up = await applyChange(uid(req), cur, b); let similar = 0;
+  if (b.applyToSimilar && up.type === 'EXPENSE' && up.necessity) { const key = keyOf(up.description); // "aplicar a todas iguais": também nas movimentações já confirmadas
+    const ids = (await prisma.transaction.findMany({ where: { userId: uid(req), type: 'EXPENSE', id: { not: up.id } }, select: { id: true, description: true } })).filter(t => keyOf(t.description) === key).map(t => t.id);
+    if (ids.length) similar = (await prisma.transaction.updateMany({ where: { id: { in: ids }, userId: uid(req) }, data: { necessity: up.necessity, status: 'CLASSIFIED' } })).count; }
+  res.json({ ...up, similarUpdated: similar }); } catch (e) { next(e); } });
 api.post('/transactions', async (req, res, next) => { try { // cadastro manual: despesa exige Essencial ou Não essencial
   const b = z.object({ description: z.string().min(1).max(200), date: z.coerce.date(), amount: z.number().positive().max(1e9), type: z.enum(TYPES), category: z.string().min(1).max(40), necessity: NEC.optional() }).parse(req.body);
   if (b.type === 'EXPENSE' && !b.necessity) return res.status(400).json({ error: 'Classifique a despesa como Essencial ou Não essencial' });
   res.status(201).json(await prisma.transaction.create({ data: { userId: uid(req), source: 'MANUAL', bank: 'Manual', date: b.date, description: b.description, amountCents: Math.round(b.amount * 100),
     type: b.type, category: b.category, necessity: b.type === 'EXPENSE' ? b.necessity : null, status: 'CLASSIFIED', confirmed: true, fingerprint: `manual:${crypto.randomUUID()}` } })); } catch (e) { next(e); } });
 api.post('/transactions/bulk', async (req, res, next) => { try {
-  const b = z.object({ ids: z.array(z.string()).min(1).max(500), category: z.string().max(40).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
+  const b = z.object({ ids: z.array(z.string()).min(1).max(500), category: changeShape.category, type: changeShape.type, necessity: changeShape.necessity }).parse(req.body);
   const rows = await prisma.transaction.findMany({ where: { id: { in: b.ids }, userId: uid(req) } }); const out = [];
   for (const cur of rows) out.push(await applyChange(uid(req), cur, { category: b.category, type: b.type, necessity: b.necessity }));
   res.json(out); } catch (e) { next(e); } });
@@ -85,8 +91,6 @@ api.post('/statements/:id/auto-fill', async (req, res, next) => { try { // resol
 api.post('/statements/:id/confirm', async (req, res, next) => { try {
   const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
   if (st.status !== 'REVIEW') return res.status(409).json({ error: 'Este extrato já foi confirmado' });
-  const missing = await prisma.transaction.count({ where: { statementId: st.id, type: 'EXPENSE', necessity: null } });
-  if (missing) return res.status(409).json({ error: `${missing} movimentação(ões) ainda precisam de revisão`, missing });
   await prisma.$transaction([prisma.transaction.updateMany({ where: { statementId: st.id }, data: { confirmed: true } }), prisma.statement.update({ where: { id: st.id }, data: { status: 'PROCESSED' } })]);
   res.json({ ok: true }); } catch (e) { next(e); } });
 api.get('/summary', async (req, res) => {

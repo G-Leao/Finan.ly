@@ -17,13 +17,13 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
   if (!st) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4"><button onClick={onClose} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} />Voltar aos extratos</button>
-      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. As sugestões valem como ponto de partida. Ao classificar uma despesa, as iguais neste extrato são classificadas junto.</p></header>
+      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. O Finanly já classificou o que conseguiu. Confira se quiser: você também pode mudar depois, em Movimentações.</p></header>
       {pending > 0 && <div className="card flex flex-wrap items-center gap-2 py-3 text-sm"><span className="text-slate-300">Faltam {pending}. Resolver rápido:</span>
         <button className={sel_} onClick={() => quick(30, 'NON_ESSENTIAL')}>Gastos até R$ 30: não essencial</button><button className={sel_} onClick={() => quick(30, 'ESSENTIAL')}>Gastos até R$ 30: essencial</button></div>}
       <div className="sticky top-14 z-10 -mx-1 space-y-3 rounded-2xl border border-white/10 bg-navy-950/90 p-4 backdrop-blur-xl md:top-2">
-        <div className="flex items-center gap-4"><div className="flex-1"><div className="mb-1.5 flex justify-between text-xs text-slate-400"><span>{done} de {items.length} revisadas</span><span className={pending ? 'text-amber-300' : 'text-cyan-300'}>{pending ? `${pending} pendentes` : 'Tudo revisado'}</span></div>
+        <div className="flex items-center gap-4"><div className="flex-1"><div className="mb-1.5 flex justify-between text-xs text-slate-400"><span>{done} de {items.length} classificadas</span><span className={pending ? 'text-amber-300' : 'text-cyan-300'}>{pending ? `${pending} sem classificação (dá para ajustar depois)` : 'Tudo classificado'}</span></div>
           <div className="h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500" style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div></div>
-          <button className="btn" disabled={pending > 0 || busy || !items.length} onClick={confirm}>{busy && <Loader2 size={16} className="animate-spin" />}Confirmar</button></div>
+          <button className="btn" disabled={busy || !items.length} onClick={confirm}>{busy && <Loader2 size={16} className="animate-spin" />}Confirmar importação</button></div>
         {sel.size > 0 && <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs"><span className="text-slate-300">{sel.size} selecionadas</span>
           <button className={sel_} onClick={() => bulk({ necessity: 'ESSENTIAL' })}>Essencial</button><button className={sel_} onClick={() => bulk({ necessity: 'NON_ESSENTIAL' })}>Não essencial</button>
           <select aria-label="Categoria em lote" className={sel_} value="" onChange={e => bulk({ category: e.target.value })}><option value="" disabled>Categoria…</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
@@ -35,7 +35,7 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
         <li key={t.id} className={`card flex flex-wrap items-center gap-3 py-3 ${resolved(t) ? '' : 'border-amber-400/30'}`}>
           <input type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
           {resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
-          <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium text-white">{t.description}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
+          <div className="min-w-0 flex-1 basis-40"><p className="flex items-center gap-2 text-sm font-medium text-white"><span className="truncate">{t.description}</span>{t.status === 'PENDING' && t.necessity && <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Estimado</span>}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
           <>{t.uncertain && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-xs text-amber-300">Conferir</span>}
             <select aria-label="Tipo" className={sel_} value={t.type} onChange={e => patch(t.id, { type: e.target.value })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <select aria-label="Categoria" className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
