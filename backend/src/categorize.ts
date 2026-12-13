@@ -7,10 +7,12 @@ const RULES: [RegExp, string, Necessity | null][] = [ // sugestões, nunca decis
   [/steam|playstation|xbox|nintendo|cinema|ingresso/i, 'Lazer', N], [/amazon|shopee|mercado ?livre|shein|magalu|americanas/i, 'Compras', N],
   [/farm[aá]cia|drogaria|droga ?raia|hospital|cl[ií]nica|laborat/i, 'Saúde', E], [/aluguel|condom[ií]nio|energia|copel|sanepar|[aá]gua|internet/i, 'Moradia', E],
   [/escola|curso|faculdade|unicesumar|udemy|alura/i, 'Educação', E], [/cdb|tesouro|investimento|rdb/i, 'Investimentos', null], [/sal[aá]rio|folha pagamento/i, 'Salário', null]];
-export const keyOf = (d: string) => d.toLowerCase().replace(/[\d./*\-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+export const norm = (d: string) => d.toLowerCase().replace(/[\d./*\-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const keyOf = (d: string) => norm(d).slice(0, 30);
 export function suggest(desc: string, type: string, prefs: Map<string, { category: string | null; necessity: Necessity | null }>): Suggestion {
   if (type === 'TRANSFER') return { category: 'Transferências', necessity: null, source: 'rule' };
-  const p = prefs.get(keyOf(desc)); if (p) return { category: p.category, necessity: type === 'EXPENSE' ? p.necessity : null, source: 'user' };
+  const nd = norm(desc); // regra do usuário: igualdade ou trecho contido (a mais específica vence)
+  const p = prefs.get(keyOf(desc)) ?? [...prefs].filter(([k]) => k.length >= 3 && nd.includes(k)).sort((a, b) => b[0].length - a[0].length)[0]?.[1]; if (p) return { category: p.category, necessity: type === 'EXPENSE' ? p.necessity : null, source: 'user' };
   const r = RULES.find(([re]) => re.test(desc)); if (!r) return { category: null, necessity: null, source: null }; // desconhecido: sem chute
   return { category: r[1], necessity: type === 'EXPENSE' ? r[2] : null, source: 'rule' };
 }
