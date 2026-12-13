@@ -40,6 +40,16 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
 api.get('/statements', async (req, res) => res.json(await prisma.statement.findMany({ where: { userId: uid(req) }, orderBy: { createdAt: 'desc' } })));
 api.delete('/statements/:id', async (req, res) => { // cascade remove as transações
   const r = await prisma.statement.deleteMany({ where: { id: req.params.id, userId: uid(req) } }); res.status(r.count ? 204 : 404).end(); });
+const csvCell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // evita injeção de fórmula no Excel
+const T_NAME = { INCOME: 'Receita', EXPENSE: 'Despesa', TRANSFER: 'Transferência', REFUND: 'Estorno' } as const, N_NAME = { ESSENTIAL: 'Essencial', NON_ESSENTIAL: 'Não essencial' } as const;
+api.get('/transactions/export', async (req, res, next) => { try { // mesmos filtros da listagem; CSV com ; e vírgula decimal para abrir direto no Excel brasileiro
+  const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().optional(), type: z.enum(TYPES).optional(), q: z.string().optional(), bank: z.string().optional(), min: z.coerce.number().optional(), max: z.coerce.number().optional() }).parse(req.query);
+  const rows = await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: q.type, category: q.category === 'Pendente' ? null : q.category, bank: q.bank,
+    amountCents: { gte: q.min !== undefined ? Math.round(q.min * 100) : undefined, lte: q.max !== undefined ? Math.round(q.max * 100) : undefined }, date: { gte: q.from, lte: q.to },
+    description: q.q ? { contains: q.q, mode: 'insensitive' } : undefined }, orderBy: { date: 'asc' }, take: 20000 });
+  const lines = [['Data', 'Descrição', 'Valor (R$)', 'Tipo', 'Categoria', 'Classificação', 'Banco', 'Página'].map(csvCell).join(';'),
+    ...rows.map(t => [t.date.toISOString().slice(0, 10).split('-').reverse().join('/'), t.description, (t.amountCents / 100).toFixed(2).replace('.', ','), T_NAME[t.type], t.category ?? 'Pendente', t.necessity ? N_NAME[t.necessity] : '', t.bank ?? '', t.page ?? ''].map(csvCell).join(';'))];
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="finanly-movimentacoes.csv"'); res.send('\uFEFF' + lines.join('\r\n')); } catch (e) { next(e); } });
 api.get('/transactions', async (req, res, next) => { try {
   const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().optional(), type: z.enum(TYPES).optional(), q: z.string().optional(), bank: z.string().optional(), min: z.coerce.number().optional(), max: z.coerce.number().optional() }).parse(req.query);
   res.json(await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: q.type, category: q.category === 'Pendente' ? null : q.category, bank: q.bank,

@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, ArrowUpRight, Repeat2, Pencil, Sparkles, Loader2 } from 'lucide-react'; import { api, brl } from '../api'; import { Skeleton, toast } from '../components/ui';
+import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, ArrowUpRight, Repeat2, Pencil, Sparkles, Loader2 } from 'lucide-react'; import { api, brl, token, API } from '../api'; import { Skeleton, toast } from '../components/ui';
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['', 'Todos'], ['INCOME', 'Receitas'], ['EXPENSE', 'Despesas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 export default function Transactions() {
   const [rows, setRows] = useState<any[] | null>(null); const [q, setQ] = useState(''); const [type, setType] = useState(''); const [bank, setBank] = useState(''); const [cat, setCat] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
   const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false); const [nf, setNf] = useState({ description: '', date: '', amount: '', type: 'EXPENSE', category: 'Outros', necessity: '' }); const [edit, setEdit] = useState<{ id: string; v: string } | null>(null);
   const load = () => api(`/api/transactions?${new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(bank && { bank }), ...(cat && { category: cat }), ...(min && { min }), ...(max && { max }) })}`).then(setRows);
+  async function exportCsv() { const qs = new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(cat && { category: cat }), ...(bank && { bank }), ...(min && { min }), ...(max && { max }) });
+    const r = await fetch(`${API}/api/transactions/export?${qs}`, { headers: { Authorization: `Bearer ${token.get()}` } }); if (!r.ok) return toast('Não foi possível exportar.', false);
+    const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'finanly-movimentacoes.csv'; a.click(); URL.revokeObjectURL(url); }
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, type, cat, bank, min, max]);
   const patch = async (id: string, body: object, msg: string) => { await api(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }); toast(msg); load(); };
   async function ai() { setBusy(true); try { const r = await api('/api/ai/categorize', { method: 'POST' }); toast(`${r.classified} classificadas pela IA. ${r.remaining} seguem pendentes.`); load(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
@@ -16,7 +19,7 @@ export default function Transactions() {
     <div className="space-y-5"><div className="flex flex-wrap items-end justify-between gap-3"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Movimentações</h1>
       <p className="mt-1 text-sm text-slate-400">{rows ? `${rows.length} encontradas${pending ? ` · ${pending} aguardando classificação` : ''}` : 'Carregando…'}</p></header>
       {pending > 0 && <button className="btn" onClick={ai} disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}Classificar pendentes com IA</button>}</div>
-      <div className="flex justify-end"><button className="btn" onClick={() => setAdding(!adding)}>{adding ? 'Cancelar' : 'Nova movimentação'}</button></div>
+      <div className="flex justify-end gap-2"><button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition-colors hover:text-white" onClick={exportCsv}>Exportar CSV</button><button className="btn" onClick={() => setAdding(!adding)}>{adding ? 'Cancelar' : 'Nova movimentação'}</button></div>
       {adding && <div className="card grid gap-3 sm:grid-cols-2"><input className="input sm:col-span-2" placeholder="Descrição" aria-label="Descrição" maxLength={200} value={nf.description} onChange={e => setNf({ ...nf, description: e.target.value })} />
         <input className="input" type="date" aria-label="Data" value={nf.date} onChange={e => setNf({ ...nf, date: e.target.value })} /><input className="input" type="number" min="0" step="0.01" placeholder="Valor (R$)" aria-label="Valor" value={nf.amount} onChange={e => setNf({ ...nf, amount: e.target.value })} />
         <select className="input" aria-label="Tipo" value={nf.type} onChange={e => setNf({ ...nf, type: e.target.value })}><option value="EXPENSE">Despesa</option><option value="INCOME">Receita</option><option value="TRANSFER">Transferência</option><option value="REFUND">Estorno</option></select>
