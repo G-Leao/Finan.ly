@@ -2,21 +2,24 @@ import { useEffect, useState } from 'react'; import { ArrowLeft, CheckCircle2, C
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['INCOME', 'Receita'], ['EXPENSE', 'Despesa'], ['TRANSFER', 'Transferência'], ['REFUND', 'Estorno']];
 const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
-const resolved = (t: any) => !t.uncertain && (t.type !== 'EXPENSE' || !!t.necessity);
+const resolved = (t: any) => t.type !== 'EXPENSE' || !!t.necessity; // direção incerta não bloqueia: aparece como "Conferir"
 const sel_ = 'rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-200 outline-none';
 export default function Review({ id, onClose }: { id: string; onClose: () => void }) {
   const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false);
   useEffect(() => { api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); }).catch(e => toast(e.message, false)); }, [id]);
-  const merge = (rows: any[]) => setItems(p => p.map(t => rows.find(r => r.id === t.id) ?? t));
-  const patch = async (tid: string, body: object) => { try { merge([await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) })]); } catch (e: any) { toast(e.message, false); } };
-  const bulk = async (body: object) => { try { merge(await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) })); setSel(new Set()); } catch (e: any) { toast(e.message, false); } };
+  const reload = () => api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); });
+  const patch = async (tid: string, body: object) => { try { await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) }); await reload(); } catch (e: any) { toast(e.message, false); } };
+  const bulk = async (body: object) => { try { await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) }); setSel(new Set()); await reload(); } catch (e: any) { toast(e.message, false); } };
+  async function quick(maxReais: number, necessity: string) { try { const r = await api(`/api/statements/${id}/auto-fill`, { method: 'POST', body: JSON.stringify({ maxReais, necessity }) }); toast(`${r.applied} despesas classificadas.`); await reload(); } catch (e: any) { toast(e.message, false); } }
   const done = items.filter(resolved).length, pending = items.length - done; const shown = items.filter(t => f === 'all' || (f === 'pending' ? !resolved(t) : t.type === f));
   const toggle = (i: string) => setSel(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; });
   async function confirm() { setBusy(true); try { await api(`/api/statements/${id}/confirm`, { method: 'POST' }); toast('Importação confirmada. Os valores já estão no dashboard.'); onClose(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
   if (!st) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4"><button onClick={onClose} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} />Voltar aos extratos</button>
-      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. As sugestões são só um ponto de partida: confira e corrija.</p></header>
+      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. As sugestões valem como ponto de partida. Ao classificar uma despesa, as iguais neste extrato são classificadas junto.</p></header>
+      {pending > 0 && <div className="card flex flex-wrap items-center gap-2 py-3 text-sm"><span className="text-slate-300">Faltam {pending}. Resolver rápido:</span>
+        <button className={sel_} onClick={() => quick(30, 'NON_ESSENTIAL')}>Gastos até R$ 30: não essencial</button><button className={sel_} onClick={() => quick(30, 'ESSENTIAL')}>Gastos até R$ 30: essencial</button></div>}
       <div className="sticky top-14 z-10 -mx-1 space-y-3 rounded-2xl border border-white/10 bg-navy-950/90 p-4 backdrop-blur-xl md:top-2">
         <div className="flex items-center gap-4"><div className="flex-1"><div className="mb-1.5 flex justify-between text-xs text-slate-400"><span>{done} de {items.length} revisadas</span><span className={pending ? 'text-amber-300' : 'text-cyan-300'}>{pending ? `${pending} pendentes` : 'Tudo revisado'}</span></div>
           <div className="h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500" style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div></div>
@@ -33,11 +36,11 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
           <input type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
           {resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
           <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium text-white">{t.description}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
-          {t.uncertain ? <div className="flex items-center gap-2 text-xs"><span className="text-amber-300">Isso é:</span><button className={sel_} onClick={() => patch(t.id, { type: 'INCOME' })}>Receita</button><button className={sel_} onClick={() => patch(t.id, { type: 'EXPENSE' })}>Despesa</button><button className={sel_} onClick={() => patch(t.id, { type: 'TRANSFER' })}>Transferência</button></div> : <>
+          <>{t.uncertain && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-xs text-amber-300">Conferir</span>}
             <select aria-label="Tipo" className={sel_} value={t.type} onChange={e => patch(t.id, { type: e.target.value })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <select aria-label="Categoria" className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
             {t.type === 'EXPENSE' && <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Classificação">{[['ESSENTIAL', 'Essencial'], ['NON_ESSENTIAL', 'Não essencial']].map(([k, l]) =>
-              <button key={k} onClick={() => patch(t.id, { necessity: k })} className={`px-3 py-1 transition-colors ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>}
+              <button key={k} onClick={() => patch(t.id, { necessity: k })} className={`px-3 py-1 transition-colors ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>
           <span className={`display w-28 text-right text-sm font-bold ${inc ? 'text-cyan-300' : 'text-slate-100'}`}>{t.type === 'EXPENSE' ? '−' : inc ? '+' : ''}{brl(t.amountCents)}</span></li>); })}
         {shown.length === 0 && <p className="py-8 text-center text-sm text-slate-500">Nada neste filtro.</p>}</ul></div>);
 }

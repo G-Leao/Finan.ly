@@ -13,6 +13,10 @@ async function applyChange(userId: string, cur: any, b: Change) { // só despesa
   const up = await prisma.transaction.update({ where: { id: cur.id }, data: { description: b.description ?? cur.description, type, category, necessity, status: category ? 'CLASSIFIED' : 'PENDING', uncertain: b.type ? false : cur.uncertain } });
   if (type === 'EXPENSE' && category && necessity) { const key = keyOf(up.description);
     if (key.length >= 3) await prisma.preference.upsert({ where: { userId_key: { userId, key } }, update: { category, necessity }, create: { userId, key, category, necessity } }); }
+  if (type === 'EXPENSE' && category && necessity && up.statementId) { // mesmo estabelecimento no mesmo extrato: classifica junto
+    const key = keyOf(up.description); const same = (await prisma.transaction.findMany({ where: { userId, statementId: up.statementId, type: 'EXPENSE', necessity: null, id: { not: up.id } }, select: { id: true, description: true } }))
+      .filter(t => keyOf(t.description) === key).map(t => t.id);
+    if (same.length) await prisma.transaction.updateMany({ where: { id: { in: same }, userId }, data: { category, necessity, status: 'CLASSIFIED' } }); }
   return up; }
 api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
   const files = (req.files as Express.Multer.File[]) ?? []; const results = [];
@@ -73,10 +77,15 @@ api.post('/transactions/bulk', async (req, res, next) => { try {
 api.get('/statements/:id/review', async (req, res) => {
   const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
   res.json({ statement: st, items: await prisma.transaction.findMany({ where: { statementId: st.id, userId: uid(req) }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }) }); });
+api.post('/statements/:id/auto-fill', async (req, res, next) => { try { // resolver rápido: aplica uma classificação às despesas pequenas ainda sem classificação
+  const b = z.object({ maxReais: z.number().min(0).max(1000), necessity: z.enum(['ESSENTIAL', 'NON_ESSENTIAL']) }).parse(req.body);
+  const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req), status: 'REVIEW' } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
+  const r = await prisma.transaction.updateMany({ where: { statementId: st.id, userId: uid(req), type: 'EXPENSE', necessity: null, amountCents: { lte: Math.round(b.maxReais * 100) } }, data: { necessity: b.necessity } });
+  res.json({ applied: r.count }); } catch (e) { next(e); } });
 api.post('/statements/:id/confirm', async (req, res, next) => { try {
   const st = await prisma.statement.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!st) return res.status(404).json({ error: 'Extrato não encontrado' });
   if (st.status !== 'REVIEW') return res.status(409).json({ error: 'Este extrato já foi confirmado' });
-  const missing = await prisma.transaction.count({ where: { statementId: st.id, OR: [{ uncertain: true }, { type: 'EXPENSE', necessity: null }] } });
+  const missing = await prisma.transaction.count({ where: { statementId: st.id, type: 'EXPENSE', necessity: null } });
   if (missing) return res.status(409).json({ error: `${missing} movimentação(ões) ainda precisam de revisão`, missing });
   await prisma.$transaction([prisma.transaction.updateMany({ where: { statementId: st.id }, data: { confirmed: true } }), prisma.statement.update({ where: { id: st.id }, data: { status: 'PROCESSED' } })]);
   res.json({ ok: true }); } catch (e) { next(e); } });
