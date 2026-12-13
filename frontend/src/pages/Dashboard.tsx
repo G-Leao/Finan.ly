@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'; import { Upload } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip, CartesianGrid } from 'recharts'; import { api } from '../api'; import { CountUp, Skeleton } from '../components/ui';
+import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, Legend, XAxis, Tooltip, CartesianGrid } from 'recharts'; import { api } from '../api'; import { CountUp, Skeleton } from '../components/ui';
 const money = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const mlabel = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' }).replace('.', '');
 export default function Dashboard({ goImport }: { goImport: () => void }) {
   const [s, setS] = useState<any>(null); const [ins, setIns] = useState<any>(null); const [err, setErr] = useState('');
-  useEffect(() => { api('/api/summary').then(setS).catch(e => setErr(e.message)); api('/api/insights').then(setIns).catch(() => {}); }, []);
+  const [range, setRange] = useState(0); // meses; 0 = tudo
+  useEffect(() => { const from = range ? new Date(Date.now() - range * 30 * 864e5).toISOString().slice(0, 10) : ''; api(`/api/summary${from ? `?from=${from}` : ''}`).then(setS).catch(e => setErr(e.message)); }, [range]);
+  useEffect(() => { api('/api/insights').then(setIns).catch(() => {}); }, []);
   if (err) return <p role="alert" className="text-red-300">{err}</p>;
   if (!s) return <div className="space-y-4"><Skeleton className="h-64" /><div className="grid gap-4 lg:grid-cols-5"><Skeleton className="h-72 lg:col-span-2" /><Skeleton className="h-72 lg:col-span-3" /></div></div>;
-  if (s.empty) return (
+  if (s.empty && !range) return (
     <div className="rise mx-auto mt-12 max-w-md text-center"><div className="relative mx-auto mb-7 grid h-20 w-20 place-items-center"><span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/10" />
       <span className="relative grid h-20 w-20 place-items-center rounded-full border border-cyan-400/30 bg-navy-900"><Upload className="text-cyan-400" /></span></div>
       <h2 className="display text-2xl font-bold text-white">Comece pelo seu extrato</h2><p className="mt-2 text-slate-400">Envie os PDFs do Nubank e veja em segundos para onde seu dinheiro vai.</p>
@@ -17,7 +19,8 @@ export default function Dashboard({ goImport }: { goImport: () => void }) {
   const good = s.net >= 0;
   return (
     <div className="space-y-5">
-      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Visão geral</h1><p className="mt-1 text-sm text-slate-400">{months[0]?.m} a {months[months.length - 1]?.m}, sem contar transferências entre suas contas.</p></header>
+      <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="display text-2xl font-bold text-white sm:text-3xl">Visão geral</h1><p className="mt-1 text-sm text-slate-400">{s.empty ? 'Sem movimentações neste período.' : `${months[0]?.m} a ${months[months.length - 1]?.m}, sem contar transferências entre suas contas.`}</p></div>
+        <div className="flex gap-2" role="group" aria-label="Período">{[[0, 'Tudo'], [3, '3 meses'], [6, '6 meses'], [12, '12 meses']].map(([k, l]) => <button key={k} onClick={() => setRange(k as number)} className={`rounded-full border px-3 py-1 text-xs transition-colors ${range === k ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>{l}</button>)}</div></header>
       <section className="rise grid gap-6 overflow-hidden rounded-[28px] border border-cyan-400/15 bg-gradient-to-br from-blue-500/[.09] to-transparent p-6 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.4fr)] lg:p-8">
         <div className="flex flex-col justify-between gap-6"><div><p className="text-sm text-slate-400">Saldo líquido</p>
           <p className={`display mt-1 text-4xl font-extrabold sm:text-5xl ${good ? 'text-white' : 'text-red-300'}`}><CountUp value={s.net / 100} format={money} /></p>
@@ -48,11 +51,16 @@ export default function Dashboard({ goImport }: { goImport: () => void }) {
 
 function Necessity({ s }: { s: any }) {
   const { essential: e, nonEssential: n, unclassified: u } = s.nec; const base = e + n + u; if (!base) return null;
+  const mm = Object.entries(s.byMonth).sort().map(([m, v]: any) => ({ m: mlabel(m), Essenciais: v.essential / 100, 'Não essenciais': v.nonEssential / 100 }));
+  const last: any = mm[mm.length - 1], prev: any = mm[mm.length - 2]; const vr = (a: number, b: number) => (b ? `${a >= b ? '+' : ''}${(((a - b) / b) * 100).toFixed(0)}%` : 'sem base');
   const items = [['Essenciais', e, 'bg-blue-500', 'Moradia, saúde, transporte e o que sustenta a rotina'], ['Não essenciais', n, 'bg-cyan-400', 'Conforto, lazer e escolhas pessoais'], ['Sem classificação', u, 'bg-slate-500', 'Despesas antigas aguardando revisão']].filter(i => i[1] > 0 || i[0] !== 'Sem classificação');
   return (
     <section className="card"><h2 className="display mb-4 font-semibold text-white">Como você usa o dinheiro</h2>
       <div className="flex h-3 overflow-hidden rounded-full bg-white/5">{items.map(([l, v, c]: any) => <div key={l} className={`${c} transition-all duration-1000`} style={{ width: `${(v / base) * 100}%` }} />)}</div>
       <dl className="mt-5 grid gap-4 sm:grid-cols-3">{items.map(([l, v, c, d]: any) => <div key={l}><dt className="flex items-center gap-2 text-sm text-slate-400"><i className={`h-2 w-2 rounded-full ${c}`} />{l}</dt>
         <dd className="display mt-1 text-lg font-bold text-white">{money(v / 100)} <span className="text-sm font-medium text-slate-500">{((v / base) * 100).toFixed(0)}%</span></dd>
-        <p className="text-xs text-slate-500">{d}{s.income && l === 'Essenciais' ? `. Compromete ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}{s.income && l === 'Não essenciais' ? `. Equivale a ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}</p></div>)}</dl></section>);
+        <p className="text-xs text-slate-500">{d}{s.income && l === 'Essenciais' ? `. Compromete ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}{s.income && l === 'Não essenciais' ? `. Equivale a ${((v / s.income) * 100).toFixed(0)}% da renda` : ''}</p></div>)}</dl>{mm.length > 1 && <div className="mt-6"><p className="mb-2 text-xs text-slate-500">Evolução mensal. Último mês contra o anterior: essenciais {vr(last.Essenciais, prev.Essenciais)}, não essenciais {vr(last['Não essenciais'], prev['Não essenciais'])}.</p>
+        <div className="h-52"><ResponsiveContainer><BarChart data={mm}><CartesianGrid stroke="rgba(255,255,255,.05)" vertical={false} /><XAxis dataKey="m" stroke="#64748b" tickLine={false} axisLine={false} fontSize={12} />
+          <Tooltip contentStyle={{ background: 'rgba(10,20,40,.96)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 12, fontSize: 12 }} formatter={(v: number) => money(v)} /><Legend iconType="circle" />
+          <Bar dataKey="Essenciais" stackId="a" fill="#3b82f6" /><Bar dataKey="Não essenciais" stackId="a" fill="#22d3ee" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div></div>}</section>);
 }
