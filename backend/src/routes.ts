@@ -50,6 +50,11 @@ api.patch('/transactions/:id', async (req, res, next) => { try {
   const b = z.object({ category: z.string().max(40).optional(), description: z.string().max(200).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
   const cur = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: uid(req) } }); if (!cur) return res.status(404).json({ error: 'Não encontrada' });
   res.json(await applyChange(uid(req), cur, b)); } catch (e) { next(e); } });
+api.post('/transactions', async (req, res, next) => { try { // cadastro manual: despesa exige Essencial ou Não essencial
+  const b = z.object({ description: z.string().min(1).max(200), date: z.coerce.date(), amount: z.number().positive().max(1e9), type: z.enum(TYPES), category: z.string().min(1).max(40), necessity: NEC.optional() }).parse(req.body);
+  if (b.type === 'EXPENSE' && !b.necessity) return res.status(400).json({ error: 'Classifique a despesa como Essencial ou Não essencial' });
+  res.status(201).json(await prisma.transaction.create({ data: { userId: uid(req), source: 'MANUAL', bank: 'Manual', date: b.date, description: b.description, amountCents: Math.round(b.amount * 100),
+    type: b.type, category: b.category, necessity: b.type === 'EXPENSE' ? b.necessity : null, status: 'CLASSIFIED', confirmed: true, fingerprint: `manual:${crypto.randomUUID()}` } })); } catch (e) { next(e); } });
 api.post('/transactions/bulk', async (req, res, next) => { try {
   const b = z.object({ ids: z.array(z.string()).min(1).max(500), category: z.string().max(40).optional(), type: z.enum(TYPES).optional(), necessity: NEC.optional() }).parse(req.body);
   const rows = await prisma.transaction.findMany({ where: { id: { in: b.ids }, userId: uid(req) } }); const out = [];

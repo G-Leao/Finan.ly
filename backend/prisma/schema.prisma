@@ -22,6 +22,7 @@ enum TxStatus {
 enum TxSource {
   PDF
   OPEN_FINANCE
+  MANUAL
 }
 
 enum Necessity {
