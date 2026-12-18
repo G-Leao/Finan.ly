@@ -1,11 +1,44 @@
-import 'dotenv/config'; import express from 'express'; import cors from 'cors'; import helmet from 'helmet'; import { ZodError } from 'zod';
-import { router as auth, requireAuth } from './auth'; import { api } from './routes'; import { aiApi } from './aiRoutes'; import { goalsApi } from './goals'; import { rulesApi } from './rules'; import { accountApi } from './account'; import rateLimit from 'express-rate-limit';
-const app = express(); app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false); app.use(helmet()); // TRUST_PROXY=1 atrás de proxy (Render), senão o limite vale para todos juntos
-const limit = (windowMs: number, max: number, error: string, keyGenerator?: (r: any) => string) => rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error }, ...(keyGenerator ? { keyGenerator } : {}) }); const origins = (process.env.CORS_ORIGIN ?? '').split(',').map(o => o.trim()).filter(Boolean);
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { ZodError } from 'zod';
+import { router as auth, requireAuth } from './auth';
+import { api } from './routes';
+import { aiApi } from './aiRoutes';
+import { goalsApi } from './goals';
+import { rulesApi } from './rules';
+import { accountApi } from './account';
+
+const app = express();
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false); // TRUST_PROXY=1 atrás de proxy (Render)
+app.use(helmet());
+
+const limit = (windowMs: number, max: number, error: string, keyGenerator?: (r: any) => string) =>
+  rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error }, ...(keyGenerator ? { keyGenerator } : {}) });
+
+const origins = (process.env.CORS_ORIGIN ?? '').split(',').map(o => o.trim()).filter(Boolean);
 if (!origins.length && process.env.NODE_ENV === 'production') throw new Error('CORS_ORIGIN é obrigatório em produção');
-app.use(cors({ origin: origins.length ? origins : false })); // sem origem configurada, bloqueia chamadas de outros sites app.use(express.json({ limit: '1mb' })); app.get('/health', (_q, res) => { res.json({ ok: true }); });
-app.use('/auth', limit(15 * 60e3, 20, 'Muitas tentativas. Aguarde alguns minutos.'), auth); app.use('/api', requireAuth, api); app.use('/api/ai', requireAuth, limit(60 * 60e3, 60, 'Limite de uso da IA atingido. Tente mais tarde.', r => r.userId), aiApi); app.use('/api', requireAuth, accountApi); app.use('/api', requireAuth, goalsApi); app.use('/api', requireAuth, rulesApi);
-app.use((e: any, _q: any, res: any, _n: any) => { // nunca loga dados financeiros
-  if (e instanceof ZodError) return res.status(400).json({ error: 'Dados inválidos' });
-  console.error(e?.name); res.status(e?.status ?? 500).json({ error: e?.status ? e.message : 'Erro interno' }); });
-app.listen(process.env.PORT ?? 3333, () => console.log('Finanly API no ar'));
+app.use(cors({ origin: origins.length ? origins : false }));
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/health', (_q, res) => {
+  res.json({ ok: true });
+});
+
+app.use('/auth', limit(15 * 60e3, 20, 'Muitas tentativas. Aguarde alguns minutos.'), auth);
+app.use('/api', requireAuth, api);
+app.use('/api/ai', requireAuth, limit(60 * 60e3, 60, 'Limite de uso da IA atingido. Tente mais tarde.', r => r.userId), aiApi);
+app.use('/api', requireAuth, accountApi);
+app.use('/api', requireAuth, goalsApi);
+app.use('/api', requireAuth, rulesApi);
+
+app.use((e: any, _q: any, res: any, _n: any) => {
+  if (e instanceof ZodError) return res.status(400).json({ error: `Dados inválidos (campos: ${e.issues.map(x => x.path.join('.') || 'corpo').join(', ')})` });
+  console.error(e?.name); // nunca loga dados financeiros
+  res.status(e?.status ?? 500).json({ error: e?.status ? e.message : 'Erro interno' });
+});
+
+const port = Number(process.env.PORT ?? 3333);
+app.listen(port, '0.0.0.0', () => console.log(`Finanly API no ar na porta ${port}`));
