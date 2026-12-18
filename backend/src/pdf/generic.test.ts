@@ -1,0 +1,20 @@
+import { describe, it, expect } from 'vitest';
+import { generic } from './generic';
+const run = (t: string) => generic.parse([t]);
+const pick = (t: string) => run(t).txs.map(x => [x.type, x.amountCents, x.reason]);
+describe('parser genérico', () => {
+  it('usa a conta do saldo para achar entrada e saída', () => {
+    expect(pick('Extrato Itaú\n01/09/2025 SALDO ANTERIOR 1.000,00\n02/09/2025 PIX RECEBIDO FULANO 200,00 1.200,00\n03/09/2025 COMPRA MERCADO 45,90 1.154,10\n05/09/2025 TARIFA CESTA 29,90 1.124,20'))
+      .toEqual([['INCOME', 20000, 'saldo'], ['EXPENSE', 4590, 'saldo'], ['EXPENSE', 2990, 'saldo']]);
+  });
+  it('entende sufixo C/D', () => { expect(pick('10/09/2025 DEPOSITO 500,00 C\n11/09/2025 PAGAMENTO BOLETO 120,00 D').map(x => x[0])).toEqual(['INCOME', 'EXPENSE']); });
+  it('entende colunas débito, crédito e saldo', () => {
+    expect(pick('12/09/2025 ENVIO JOAO 50,00 0,00 950,00\n13/09/2025 ACERTO 0,00 3.000,00 3.950,00').map(x => [x[0], x[1], x[2]])).toEqual([['EXPENSE', 5000, 'coluna'], ['INCOME', 300000, 'coluna']]);
+  });
+  it('valor sozinho na linha usa a descrição de cima', () => { expect(run('15/09/2025 PIX RECEBIDO MARIA\n80,00').txs.map(x => [x.type, x.amountCents])).toEqual([['INCOME', 8000]]); });
+  it('não chuta quando não há pista', () => { const r = run('14/09/2025 MOVIMENTO XYZ 10,00'); expect(r.txs[0].uncertain).toBe(true); expect(r.warnings.length).toBe(1); });
+  it('fatura de cartão: compra é saída e pagamento é transferência', () => {
+    expect(pick('Fatura Cartão Vencimento 10/10/2025\n12 SET LOJA ABC 99,90\n15 SET PAGAMENTO EFETUADO -500,00').map(x => x[0])).toEqual(['EXPENSE', 'TRANSFER']);
+  });
+  it('ignora nome do banco na descrição', () => { expect(run('16/09/2025 PIX RECEBIDO NU PAGAMENTOS SA 30,00').txs[0].type).toBe('INCOME'); });
+});
