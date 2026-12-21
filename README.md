@@ -4,7 +4,7 @@
 
 <br/>
 
-![CI](https://github.com/SEU-USUARIO/SEU-REPO/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/g-leao/finan.ly/actions/workflows/ci.yml/badge.svg)
 ![React](https://img.shields.io/badge/React-18-0b1f4a?logo=react&logoColor=22d3ee)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-0b1f4a?logo=typescript&logoColor=3b82f6)
 ![Node](https://img.shields.io/badge/Node.js-20-0b1f4a?logo=nodedotjs&logoColor=22d3ee)
