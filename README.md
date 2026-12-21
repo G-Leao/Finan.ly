@@ -4,7 +4,7 @@
 
 <br/>
 
-![CI](https://github.com/g-leao/finan.ly/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml/badge.svg)](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-18-0b1f4a?logo=react&logoColor=22d3ee)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-0b1f4a?logo=typescript&logoColor=3b82f6)
 ![Node](https://img.shields.io/badge/Node.js-20-0b1f4a?logo=nodedotjs&logoColor=22d3ee)
@@ -16,6 +16,8 @@
 
 **Importe seus extratos em PDF, entenda para onde o dinheiro vai e decida melhor.**
 
+### [Acessar o Finanly →](https://finan-ly.vercel.app)
+
 [Como rodar](#como-rodar) · [Como funciona](#como-funciona) · [Arquitetura](#arquitetura) · [Roadmap](#roadmap)
 
 </div>
@@ -23,6 +25,8 @@
 ---
 
 ## O que é
+
+Extrato em PDF é difícil de analisar: são páginas de lançamentos sem categoria nem resumo. O Finanly transforma esse arquivo em um retrato claro do seu mês.
 
 O **Finanly** é um assistente financeiro pessoal. Você envia um ou vários extratos bancários em PDF e ele lê cada movimentação, separa **entradas, saídas, transferências e estornos**, sugere categorias, classifica as despesas como **essenciais ou não essenciais** e mostra tudo em um painel, com análises e um chat que responde com os seus números reais.
 
@@ -32,7 +36,7 @@ Não julga lazer: "não essencial" é só uma forma de enxergar as próprias esc
 
 | | |
 |---|---|
-| **Leitura de PDF** | Vários arquivos de uma vez. Lê a direção (entrada ou saída) pelas seções do próprio extrato e confere os totais. Arquivo com problema não impede os demais. |
+| **Leitura de PDF** | Vários arquivos de uma vez. Parser dedicado ao Nubank e leitor genérico para outros bancos. Quando não dá para saber se é entrada ou saída, a linha fica como "Conferir" em vez de virar chute. |
 | **Revisão antes de contabilizar** | Nada entra no painel sem passar por uma tela de revisão, com classificação em lote e pergunta de entrada ou saída em valores a partir de R$ 20. |
 | **Essencial x Não essencial** | Classificação automática, editável a qualquer momento, com opção de aplicar a todas as despesas iguais. |
 | **Aprende com você** | Cada correção vira uma regra. Há uma página para criar e apagar regras. |
@@ -66,7 +70,7 @@ flowchart TB
     end
     subgraph Servidor
       API[Express + TypeScript<br/>JWT, limites, validação Zod]
-      P[Parsers de PDF<br/>um por instituição]
+      P[Parsers de PDF<br/>Nubank + genérico]
       AI[Serviço de IA<br/>dados minimizados]
     end
     DB[(PostgreSQL<br/>via Prisma)]
@@ -78,7 +82,9 @@ flowchart TB
     AI -->|apenas resumos| O
 ```
 
-Para adicionar um banco novo, implemente a interface `BankParser` em `backend/src/pdf` e registre em `PARSERS`. Os dados já são gravados em um formato padronizado de transação, pensado para receber também dados de **Open Finance** no futuro.
+**Parsers:** o do Nubank é dedicado; o genérico é o último recurso e decide a direção por saldo, colunas, marcação C/D, sinal, palavra-chave e seção do PDF, nessa ordem. Para um novo parser, implemente `BankParser` em `backend/src/pdf` e registre em `PARSERS`, antes do genérico.
+
+ Os dados já são gravados em um formato padronizado de transação, pensado para receber também dados de **Open Finance** no futuro.
 
 <details>
 <summary><b>Modelo de dados</b></summary>
@@ -124,7 +130,7 @@ erDiagram
 Requisitos: **Node 20+**, **PostgreSQL** e **Git**. O passo a passo completo está em [`SETUP.md`](SETUP.md).
 
 ```bash
-git clone URL-DO-REPOSITORIO finanly && cd finanly
+git clone https://github.com/G-Leao/Finan.ly.git finanly && cd finanly
 
 # backend
 cd backend
@@ -183,12 +189,14 @@ O `.env` nunca vai para o Git.
 - [x] Análise e chat com IA
 - [x] LGPD, CI, deploy e PWA
 - [ ] Fatura de cartão e parcelas
-- [ ] Outros bancos
+- [x] Leitor genérico para outros bancos
+- [ ] Validação e parsers dedicados para outros bancos
+- [ ] Importação de OFX e CSV
 - [ ] Reprocessar extrato
 - [ ] Relatório em PDF e resumo mensal por IA
 - [ ] Detecção de recorrências com aviso de aumento de preço
 
-> **Status:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do Nubank. Outros formatos podem exigir ajuste.
+> **Status:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do Nubank. Outros bancos passam pelo leitor genérico, então confira os lançamentos na revisão. O PDF precisa ter texto selecionável (imagens digitalizadas não são lidas).
 
 ## Contribuindo
 
