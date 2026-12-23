@@ -2,8 +2,6 @@
 
 <img src="assets/banner.svg" alt="Finanly" width="100%"/>
 
-<br/>
-
 [![CI](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml/badge.svg)](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-18-0b1f4a?logo=react&logoColor=22d3ee)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-0b1f4a?logo=typescript&logoColor=3b82f6)
@@ -11,14 +9,13 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0b1f4a?logo=postgresql&logoColor=3b82f6)
 ![Prisma](https://img.shields.io/badge/Prisma-5-0b1f4a?logo=prisma&logoColor=22d3ee)
 ![Tailwind](https://img.shields.io/badge/Tailwind-3-0b1f4a?logo=tailwindcss&logoColor=22d3ee)
-![OpenAI](https://img.shields.io/badge/IA-OpenAI-0b1f4a?logo=openai&logoColor=3b82f6)
-![PWA](https://img.shields.io/badge/PWA-instalável-0b1f4a?logo=pwa&logoColor=22d3ee)
+![PWA](https://img.shields.io/badge/PWA-instalável-0b1f4a)
 
 **Importe seus extratos em PDF, entenda para onde o dinheiro vai e decida melhor.**
 
 ### [Acessar o Finanly →](https://finan-ly.vercel.app)
 
-[Como rodar](#como-rodar) · [Como funciona](#como-funciona) · [Arquitetura](#arquitetura) · [Roadmap](#roadmap)
+[Funcionalidades](#funcionalidades) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [API](#api) · [Roadmap](#roadmap)
 
 </div>
 
@@ -26,25 +23,44 @@
 
 ## O que é
 
-Extrato em PDF é difícil de analisar: são páginas de lançamentos sem categoria nem resumo. O Finanly transforma esse arquivo em um retrato claro do seu mês.
+Extrato em PDF é difícil de analisar: são páginas de lançamentos sem categoria nem resumo. O **Finanly** é um assistente financeiro pessoal full-stack que transforma esse arquivo em um retrato claro do seu mês.
 
-O **Finanly** é um assistente financeiro pessoal. Você envia um ou vários extratos bancários em PDF e ele lê cada movimentação, separa **entradas, saídas, transferências e estornos**, sugere categorias, classifica as despesas como **essenciais ou não essenciais** e mostra tudo em um painel, com análises e um chat que responde com os seus números reais.
+Você envia um ou vários extratos bancários em PDF e ele lê cada movimentação, separa **entradas, saídas, transferências e estornos**, sugere categorias, classifica as despesas como **essenciais ou não essenciais** e mostra tudo em um painel — com metas, comparação entre períodos e, opcionalmente, análise e chat com IA que respondem a partir dos seus números reais.
 
-Não julga lazer: "não essencial" é só uma forma de enxergar as próprias escolhas.
+"Não essencial" não é julgamento de lazer: é só uma forma de enxergar as próprias escolhas.
 
-## Destaques
+> **Status honesto:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do **Nubank**; outros bancos passam por um leitor genérico, então confira os lançamentos na tela de revisão. O PDF precisa ter **texto selecionável** — imagens digitalizadas não são lidas. A IA é opcional e só funciona com `OPENAI_API_KEY` configurada no servidor.
 
-| | |
-|---|---|
-| **Leitura de PDF** | Vários arquivos de uma vez. Parser dedicado ao Nubank e leitor genérico para outros bancos. Quando não dá para saber se é entrada ou saída, a linha fica como "Conferir" em vez de virar chute. |
-| **Revisão antes de contabilizar** | Nada entra no painel sem passar por uma tela de revisão, com classificação em lote e pergunta de entrada ou saída em valores a partir de R$ 20. |
-| **Essencial x Não essencial** | Classificação automática, editável a qualquer momento, com opção de aplicar a todas as despesas iguais. |
-| **Aprende com você** | Cada correção vira uma regra. Há uma página para criar e apagar regras. |
-| **Painel** | Saldo, receitas, despesas, economia, evolução mensal, categorias, maiores gastos, recorrentes e comparativo essencial x não essencial, com filtro de período. |
-| **Análise e chat com IA** | A IA só recebe dados resumidos já validados pelo backend e consulta o banco por ferramentas. Ela não inventa números nem altera valores. |
-| **Metas e comparações** | Metas de economia, limites por categoria e comparação entre períodos. |
-| **Privacidade (LGPD)** | O PDF não é guardado. Exportação dos dados, exclusão de conta, limite de tentativas e isolamento por usuário. |
-| **Instalável** | PWA para a tela inicial do celular ou do computador. |
+## Funcionalidades
+
+### Importação e revisão
+- **Vários PDFs de uma vez** (até 36 arquivos, 15 MB cada, só `application/pdf`), lidos em memória — o arquivo não é guardado.
+- **Parser dedicado ao Nubank** e **leitor genérico** para outros bancos, que decide a direção (entrada/saída) por saldo, colunas, marcação C/D, sinal, palavra-chave e seção do PDF, nessa ordem.
+- Quando não dá para saber a direção, a linha fica como **"Conferir"** em vez de virar chute; valores a partir de R$ 20 pedem confirmação de entrada ou saída na revisão.
+- **Bloqueio de duplicados:** hash do arquivo por usuário e impressão digital por transação evitam importar o mesmo extrato/lançamento duas vezes.
+- **Tela de revisão antes de contabilizar**, com classificação em lote, preenchimento automático das despesas pequenas ainda sem classificação e confirmação em transação atômica.
+- **Exclusão de extrato** (remove também as movimentações dele, em cascata).
+
+### Organização
+- **Categorias e essencial × não essencial** sugeridos automaticamente por regras, editáveis a qualquer momento, com opção de aplicar a todas as despesas iguais.
+- **Aprende com você:** cada correção vira uma regra do usuário; há uma página de **Regras** para criar e apagar regras ("sempre classificar X como Y").
+- **Movimentações:** listagem com filtros e busca, edição, **cadastro manual** de movimentação e **exportação em CSV** (separador `;` e vírgula decimal, para abrir direto no Excel brasileiro, com proteção contra injeção de fórmula).
+
+### Painel, metas e comparação
+- **Visão geral:** saldo, receitas, despesas, economia, evolução mensal, categorias, maiores gastos, recorrentes e comparativo essencial × não essencial, com filtro de período.
+- **Metas** de economia e limites por categoria, com progresso calculado a partir das movimentações reais.
+- **Comparar** períodos lado a lado.
+
+### IA (opcional)
+- **Análise** e **chat financeiro** via OpenAI (`gpt-4o-mini` por padrão): a IA só recebe dados resumidos já validados pelo backend e consulta o banco por ferramentas — ela não inventa números nem altera valores.
+- **Classificação por IA** das movimentações pendentes.
+- Sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 e o restante do app funciona normalmente.
+
+### Conta, privacidade e PWA
+- Cadastro e login com **JWT** (HS256, expira em 12h), senha com **bcrypt** (custo 12), validação com **Zod**, **Helmet**, CORS restrito e limite de tentativas (login e IA).
+- **Isolamento por usuário:** cada conta só enxerga os próprios dados.
+- **LGPD:** em **Privacidade**, exportação de todos os seus dados e exclusão total da conta (cascata no banco).
+- **PWA instalável** (manifest + service worker em produção) para a tela inicial do celular ou do computador; navegação adaptada ao celular, com menu inferior.
 
 ## Como funciona
 
@@ -60,6 +76,17 @@ flowchart LR
     D -. aprende .-> I[(Regras do usuário)]
     I -. sugere .-> B
 ```
+
+## Stack
+
+| Camada | Tecnologias |
+|---|---|
+| Frontend | React 18, TypeScript 5, Vite 5, Tailwind CSS 3, Recharts, Lucide |
+| Backend | Node.js 20, Express 4, TypeScript 5, Zod, Multer, pdf-parse, Helmet, express-rate-limit, bcryptjs, jsonwebtoken |
+| Banco | PostgreSQL via Prisma 5 (schema + migrations) |
+| IA (opcional) | OpenAI (chat completions com ferramentas) |
+| Testes/CI | Vitest (parser e categorização); GitHub Actions (build + testes do backend, build do frontend) |
+| Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon — ver [`DEPLOY.md`](DEPLOY.md) |
 
 ## Arquitetura
 
@@ -82,101 +109,126 @@ flowchart TB
     AI -->|apenas resumos| O
 ```
 
-**Parsers:** o do Nubank é dedicado; o genérico é o último recurso e decide a direção por saldo, colunas, marcação C/D, sinal, palavra-chave e seção do PDF, nessa ordem. Para um novo parser, implemente `BankParser` em `backend/src/pdf` e registre em `PARSERS`, antes do genérico.
+**Parsers:** o do Nubank é dedicado; o genérico é o último recurso. Para um novo parser, implemente `BankParser` em `backend/src/pdf` e registre em `PARSERS`, antes do genérico. Os dados já são gravados em um formato padronizado de transação (origem `PDF`, `MANUAL` ou `OPEN_FINANCE` no schema), pensado para receber outras fontes no futuro.
 
- Os dados já são gravados em um formato padronizado de transação, pensado para receber também dados de **Open Finance** no futuro.
-
-<details>
-<summary><b>Modelo de dados</b></summary>
-
-```mermaid
-erDiagram
-    USER ||--o{ STATEMENT : possui
-    USER ||--o{ TRANSACTION : possui
-    STATEMENT ||--o{ TRANSACTION : origina
-    USER ||--o{ GOAL : define
-    USER ||--o{ PREFERENCE : ensina
-```
-
-</details>
-
-<details>
-<summary><b>Estrutura de pastas</b></summary>
+### Estrutura de pastas
 
 ```
 .
+├── assets/banner.svg
 ├── backend/
-│   ├── prisma/            schema e migrations
+│   ├── prisma/            schema.prisma e migrations
 │   └── src/
-│       ├── pdf/           parsers, testes e fixtures mascaradas
-│       ├── routes.ts      extratos, revisão, movimentações, resumo
+│       ├── pdf/           parsers (nubank, generic), testes e fixtures
+│       ├── index.ts       app Express, CORS, limites, /health
+│       ├── auth.ts        cadastro/login com JWT
+│       ├── routes.ts      extratos, revisão, movimentações, resumo, CSV
 │       ├── ai.ts          análise, chat e classificação por IA
+│       ├── aiRoutes.ts    rotas /api/ai
+│       ├── categorize.ts  sugestão de categoria e essencialidade
 │       ├── rules.ts       regras do usuário
-│       ├── goals.ts       metas e comparação
+│       ├── goals.ts       metas, comparação e insights
 │       ├── account.ts     exportar e excluir dados (LGPD)
-│       └── auth.ts        login com JWT
+│       └── inspect.ts     CLI para inspecionar a leitura de um PDF
 ├── frontend/
-│   ├── public/            manifest, service worker e ícones
-│   └── src/pages/         Painel, Extratos, Revisão, Movimentações...
-├── .github/workflows/     CI
+│   ├── public/            manifest, service worker e ícones (PWA)
+│   └── src/
+│       ├── pages/         Login, Dashboard, Statements, Review,
+│       │                  Transactions, Analysis, Chat, Goals,
+│       │                  Compare, Rules, Privacy
+│       ├── components/    componentes de UI compartilhados
+│       └── api.ts         cliente da API (token + VITE_API_URL)
+├── .github/workflows/ci.yml
 ├── render.yaml            backend no Render
-├── SETUP.md · DEPLOY.md
+└── SETUP.md · DEPLOY.md
 ```
 
-</details>
+### Modelo de dados
+
+`User` 1—N `Statement`, `Transaction`, `Goal` e `Preference` (regra); `Statement` 1—N `Transaction`. Valores monetários são guardados em centavos (`amountCents`). Tipos: `INCOME`, `EXPENSE`, `TRANSFER`, `REFUND`; essencialidade: `ESSENTIAL` / `NON_ESSENTIAL`; metas: `SAVINGS` / `CATEGORY_LIMIT`.
+
+## API
+
+Autenticação por `Authorization: Bearer <JWT>` em tudo que está sob `/api`.
+
+| Método e rota | O que faz |
+|---|---|
+| `GET /health` | Saúde do serviço |
+| `POST /auth/register` · `POST /auth/login` | Cadastro e login |
+| `POST /api/statements` | Upload de PDFs (campo `files`) |
+| `GET /api/statements` · `DELETE /api/statements/:id` | Listar / excluir extratos |
+| `GET /api/statements/:id/review` | Dados da tela de revisão |
+| `POST /api/statements/:id/auto-fill` | Classifica despesas pequenas pendentes |
+| `POST /api/statements/:id/confirm` | Confirma a revisão |
+| `GET /api/transactions` · `POST /api/transactions` | Listar (com filtros) / cadastrar manual |
+| `PATCH /api/transactions/:id` · `POST /api/transactions/bulk` | Editar uma / várias |
+| `GET /api/transactions/export` | Exporta CSV com os mesmos filtros |
+| `GET /api/summary` | Resumo do painel |
+| `GET/POST/DELETE /api/goals` · `GET /api/compare` · `GET /api/insights` | Metas, comparação, maiores gastos e recorrentes |
+| `GET/POST/DELETE /api/rules` | Regras do usuário |
+| `POST /api/ai/analysis` · `POST /api/ai/chat` · `POST /api/ai/categorize` | IA (requer `OPENAI_API_KEY`) |
+| `GET /api/me/export` · `DELETE /api/me` | Exportar dados / excluir conta (LGPD) |
 
 ## Como rodar
 
-Requisitos: **Node 20+**, **PostgreSQL** e **Git**. O passo a passo completo está em [`SETUP.md`](SETUP.md).
+Requisitos: **Node 20+**, **PostgreSQL** e **Git**. Passo a passo detalhado em [`SETUP.md`](SETUP.md); deploy em [`DEPLOY.md`](DEPLOY.md).
 
 ```bash
 git clone https://github.com/G-Leao/Finan.ly.git finanly && cd finanly
 
-# backend
+# backend (terminal 1) — http://localhost:3333
 cd backend
 cp .env.example .env        # preencha DATABASE_URL e JWT_SECRET
 npm install
-npx prisma migrate deploy
-npm run dev                 # http://localhost:3333
+npx prisma migrate deploy   # aplica as migrations versionadas
+npm run dev
 
-# frontend (outro terminal)
+# frontend (terminal 2) — http://localhost:5173
 cd frontend
 npm install
-npm run dev                 # http://localhost:5173
+npm run dev
 ```
 
-<details>
-<summary><b>Variáveis de ambiente (backend/.env)</b></summary>
+No desenvolvimento, o Vite faz proxy de `/api` e `/auth` para `localhost:3333`, então não é preciso configurar a URL da API no frontend.
+
+### Variáveis de ambiente
+
+Backend (`backend/.env`, a partir de `backend/.env.example`):
 
 | Variável | Para quê |
 |---|---|
 | `DATABASE_URL` | Conexão com o PostgreSQL |
-| `JWT_SECRET` | Segredo do login, com 32+ caracteres |
-| `CORS_ORIGIN` | Endereço(s) do frontend permitidos |
+| `JWT_SECRET` | Segredo do login (use 32+ caracteres) |
+| `CORS_ORIGIN` | Endereço(s) do frontend permitidos (separados por vírgula) |
+| `PORT` | Porta da API (padrão `3333`) |
 | `OPENAI_API_KEY` | Opcional: ativa análise, chat e classificação por IA |
 | `OPENAI_MODEL` | Opcional: modelo usado (padrão `gpt-4o-mini`) |
-| `TRUST_PROXY` | `1` quando o backend roda atrás de proxy |
+| `TRUST_PROXY` | `1` quando o backend roda atrás de proxy (ex.: Render) |
+
+Frontend (só em produção, ex.: Vercel):
+
+| Variável | Para quê |
+|---|---|
+| `VITE_API_URL` | URL pública do backend, sem barra no final |
 
 O `.env` nunca vai para o Git.
 
-</details>
+### Scripts
 
-<details>
-<summary><b>Comandos úteis</b></summary>
-
-| Comando | O que faz |
-|---|---|
-| `npm test` (backend) | Testes do parser e da categorização |
-| `npm run build` | Confere o TypeScript e gera o build |
-| `npm run inspect -- extrato.pdf --parse` | Mostra como cada linha do PDF foi lida, já mascarada |
-| `npx prisma studio` | Explora o banco no navegador |
-
-</details>
+| Onde | Comando | O que faz |
+|---|---|---|
+| backend | `npm run dev` | API com recarregamento (`tsx watch`) |
+| backend | `npm run build` / `npm start` | Compila o TypeScript / roda o build |
+| backend | `npm test` | Testes (Vitest) do parser e da categorização |
+| backend | `npm run migrate` | `prisma migrate dev` (desenvolvimento) |
+| backend | `npm run inspect -- extrato.pdf --parse` | Mostra como cada linha do PDF foi lida, já mascarada (`--mask` mostra o texto mascarado) |
+| frontend | `npm run dev` | Vite em `http://localhost:5173` |
+| frontend | `npm run build` | Checagem de tipos + build de produção |
 
 ## Privacidade
 
-- O PDF é lido, as movimentações são registradas e o arquivo é descartado.
-- Cada conta só enxerga os próprios dados.
+- O PDF é lido em memória, as movimentações são registradas e o arquivo é descartado.
+- Cada conta só enxerga os próprios dados; senhas são guardadas com hash bcrypt.
 - A IA recebe apenas totais e descrições resumidas.
 - Em **Privacidade**, você baixa uma cópia dos seus dados ou apaga a conta de vez.
 
@@ -184,23 +236,22 @@ O `.env` nunca vai para o Git.
 
 - [x] Importação de vários PDFs, com conferência de totais e bloqueio de arquivo repetido
 - [x] Revisão antes de contabilizar e classificação automática editável
-- [x] Painel com período e comparativo essencial x não essencial
+- [x] Painel com período e comparativo essencial × não essencial
 - [x] Regras próprias, metas e comparação de períodos
+- [x] Cadastro manual e exportação CSV de movimentações
 - [x] Análise e chat com IA
 - [x] LGPD, CI, deploy e PWA
-- [ ] Fatura de cartão e parcelas
 - [x] Leitor genérico para outros bancos
+- [ ] Fatura de cartão e parcelas
 - [ ] Validação e parsers dedicados para outros bancos
 - [ ] Importação de OFX e CSV
 - [ ] Reprocessar extrato
 - [ ] Relatório em PDF e resumo mensal por IA
 - [ ] Detecção de recorrências com aviso de aumento de preço
 
-> **Status:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do Nubank. Outros bancos passam pelo leitor genérico, então confira os lançamentos na revisão. O PDF precisa ter texto selecionável (imagens digitalizadas não são lidas).
-
 ## Contribuindo
 
-Commits no formato `feat:`, `fix:`, `chore:`, `test:`. Antes de abrir um PR, rode `npm run build` e `npm test`.
+Commits no formato `feat:`, `fix:`, `chore:`, `test:`. Antes de abrir um PR, rode `npm run build` e `npm test` no backend e `npm run build` no frontend.
 
 ---
 
