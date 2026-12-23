@@ -1,5 +1,6 @@
 import { Router } from 'express'; import multer from 'multer'; import crypto from 'crypto'; import { z } from 'zod';
 import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { suggest, keyOf, Necessity } from './categorize';
+import { confidenceOf } from './pdf/confidence';
 export const api = Router();
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
@@ -12,7 +13,7 @@ type Change = { category?: string; description?: string; type?: typeof TYPES[num
 async function applyChange(userId: string, cur: any, b: Change) { // só despesa tem Essencial/Não essencial; correção do usuário vira preferência
   const type = b.type ?? cur.type; const category = b.category ?? cur.category;
   const necessity = type === 'EXPENSE' ? (b.necessity !== undefined ? b.necessity : cur.necessity) : null;
-  const up = await prisma.transaction.update({ where: { id: cur.id }, data: { description: b.description ?? cur.description, type, category, necessity, status: category ? 'CLASSIFIED' : 'PENDING', uncertain: b.type ? false : cur.uncertain } });
+  const up = await prisma.transaction.update({ where: { id: cur.id }, data: { description: b.description ?? cur.description, type, category, necessity, status: category ? 'CLASSIFIED' : 'PENDING', uncertain: b.type ? false : cur.uncertain, ...(b.type && b.type !== cur.type ? { confidence: 'HIGH' as const, directionReason: 'usuário' } : {}) } });
   if (type === 'EXPENSE' && category && necessity) { const key = keyOf(up.description);
     if (key.length >= 3) await prisma.preference.upsert({ where: { userId_key: { userId, key } }, update: { category, necessity }, create: { userId, key, category, necessity } }); }
   if (type === 'EXPENSE' && category && necessity && up.statementId) { // mesmo estabelecimento no mesmo extrato: classifica junto
@@ -32,7 +33,7 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
       const rows = txs.map(t => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
         const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); const s = suggest(t.description, t.type, prefs);
         return { userId: uid(req), bank, date: t.date, description: t.description, amountCents: t.amountCents, type: t.type, category: s.category, necessity: s.necessity,
-          status: (s.source === 'user' || s.source === 'rule') && !t.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: !!t.uncertain, confirmed: false,
+          status: (s.source === 'user' || s.source === 'rule') && !t.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: !!t.uncertain, confidence: confidenceOf(t.reason, t.uncertain), directionReason: t.reason ?? null, confirmed: false,
           fingerprint: crypto.createHash('sha256').update(`${uid(req)}|${base}|${n}`).digest('hex') }; });
       const st = await prisma.$transaction(async tx => { // tudo ou nada
         const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });

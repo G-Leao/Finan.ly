@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'; import { ArrowLeft, CheckCircle2, Circle, Loader2 } from 'lucide-react'; import { api, brl } from '../api'; import { Skeleton, toast } from '../components/ui';
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['INCOME', 'Receita'], ['EXPENSE', 'Despesa'], ['TRANSFER', 'Transferência'], ['REFUND', 'Estorno']];
-const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
+const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['doubt', 'Conferir direção'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 const resolved = (t: any) => t.type !== 'EXPENSE' || !!t.necessity; // direção incerta não bloqueia: aparece como "Conferir"
+const WHY: Record<string, string> = { 'palavra-chave': 'pela descrição', fatura: 'pela regra da fatura', indefinido: 'sem indicação no extrato' };
 const sel_ = 'rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-200 outline-none';
 export default function Review({ id, onClose }: { id: string; onClose: () => void }) {
   const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false);
@@ -11,7 +12,8 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
   const patch = async (tid: string, body: object) => { try { await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) }); await reload(); } catch (e: any) { toast(e.message, false); } };
   const bulk = async (body: object) => { try { await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) }); setSel(new Set()); await reload(); } catch (e: any) { toast(e.message, false); } };
   async function quick(maxReais: number, necessity: string) { try { const r = await api(`/api/statements/${id}/auto-fill`, { method: 'POST', body: JSON.stringify({ maxReais, necessity }) }); toast(`${r.applied} despesas classificadas.`); await reload(); } catch (e: any) { toast(e.message, false); } }
-  const done = items.filter(resolved).length, pending = items.length - done; const shown = items.filter(t => f === 'all' || (f === 'pending' ? !resolved(t) : t.type === f));
+  const done = items.filter(resolved).length, pending = items.length - done; const doubt = (t: any) => t.confidence === 'LOW' || t.confidence === 'MEDIUM';
+  const shown = items.filter(t => f === 'all' || (f === 'pending' ? !resolved(t) : f === 'doubt' ? doubt(t) : t.type === f));
   const toggle = (i: string) => setSel(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; });
   async function confirm() { setBusy(true); try { await api(`/api/statements/${id}/confirm`, { method: 'POST' }); toast('Importação confirmada. Os valores já estão no dashboard.'); onClose(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }
   if (!st) return <Skeleton className="h-64" />;
@@ -36,7 +38,7 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
           <input type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
           {resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
           <div className="min-w-0 flex-1 basis-40"><p className="flex items-center gap-2 text-sm font-medium text-white"><span className="truncate">{t.description}</span>{t.status === 'PENDING' && t.necessity && <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Estimado</span>}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
-          <>{t.uncertain && <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-xs text-amber-300">Conferir</span>}
+          <>{doubt(t) && <span className={`rounded-full px-2 py-0.5 text-xs ${t.confidence === 'LOW' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/5 text-slate-400'}`}>{t.confidence === 'LOW' ? 'Confiança baixa' : 'Confiança média'}{WHY[t.directionReason] ? `: ${WHY[t.directionReason]}` : ''}</span>}
             {t.amountCents >= 2000 ? <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Entrada ou saída">{[['INCOME', 'Entrada'], ['EXPENSE', 'Saída'], ['TRANSFER', 'Transferência']].map(([k, l]) => { const on = t.type === k || (k === 'INCOME' && t.type === 'REFUND');
               return <button key={k} onClick={() => !on && patch(t.id, { type: k })} className={`px-3 py-1 transition-colors ${on ? 'bg-blue-500 font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>; })}</div>
               : <span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{t.type === 'EXPENSE' ? 'Saída' : t.type === 'TRANSFER' ? 'Transferência' : 'Entrada'}</span>}

@@ -30,6 +30,12 @@ enum Necessity {
   NON_ESSENTIAL
 }
 
+enum Confidence {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 enum GoalKind {
   SAVINGS
   CATEGORY_LIMIT
@@ -84,6 +90,8 @@ model Transaction {
   necessity   Necessity?
   confirmed   Boolean    @default(true)
   uncertain   Boolean    @default(false)
+  confidence      Confidence?
+  directionReason String?
   fingerprint String
   createdAt   DateTime   @default(now())
 
