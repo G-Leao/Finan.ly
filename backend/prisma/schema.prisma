@@ -30,6 +30,12 @@ enum Necessity {
   NON_ESSENTIAL
 }
 
+enum Confidence {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 enum GoalKind {
   SAVINGS
   CATEGORY_LIMIT
@@ -45,6 +51,8 @@ model User {
   transactions Transaction[]
   goals        Goal[]
   prefs        Preference[]
+  edits        TransactionEdit[]
+  directionPrefs DirectionPref[]
 }
 
 model Statement {
@@ -84,6 +92,9 @@ model Transaction {
   necessity   Necessity?
   confirmed   Boolean    @default(true)
   uncertain   Boolean    @default(false)
+  confidence      Confidence?
+  directionReason String?
+  edits       TransactionEdit[]
   fingerprint String
   createdAt   DateTime   @default(now())
 
@@ -112,6 +123,33 @@ model Preference {
   key       String
   category  String?
   necessity Necessity?
+
+  @@unique([userId, key])
+}
+
+model TransactionEdit {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  batchId       String
+  field         String
+  oldValue      String?
+  newValue      String?
+  undone        Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+
+  @@index([transactionId, createdAt])
+  @@index([userId])
+}
+
+model DirectionPref {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key    String
+  type   TxType
 
   @@unique([userId, key])
 }
