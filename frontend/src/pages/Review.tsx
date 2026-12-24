@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'; import { ArrowLeft, CheckCircle2, Circle, Loader2 } from 'lucide-react'; import { api, brl } from '../api'; import { Skeleton, toast } from '../components/ui';
+import { useEffect, useRef, useState } from 'react'; import { ArrowLeft, CheckCircle2, Circle, Loader2 } from 'lucide-react'; import { api, brl } from '../api'; import { Skeleton, toast } from '../components/ui';
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['INCOME', 'Receita'], ['EXPENSE', 'Despesa'], ['TRANSFER', 'Transferência'], ['REFUND', 'Estorno']];
 const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['doubt', 'Conferir direção'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
@@ -6,10 +6,24 @@ const resolved = (t: any) => t.type !== 'EXPENSE' || !!t.necessity; // direção
 const WHY: Record<string, string> = { 'palavra-chave': 'pela descrição', fatura: 'pela regra da fatura', indefinido: 'sem indicação no extrato' };
 const sel_ = 'rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-200 outline-none';
 export default function Review({ id, onClose }: { id: string; onClose: () => void }) {
-  const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false); const [askLow, setAskLow] = useState(false);
+  const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false); const [askLow, setAskLow] = useState(false); const [saving, setSaving] = useState<Set<string>>(new Set()); const savingRef = useRef<Set<string>>(new Set());
   useEffect(() => { api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); }).catch(e => toast(e.message, false)); }, [id]);
   const reload = () => api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); });
-  const patch = async (tid: string, body: object) => { try { await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) }); await reload(); } catch (e: any) { toast(e.message, false); } };
+  // Otimista: a linha muda na hora espelhando applyChange do servidor; o PATCH confirma atrás.
+  const patch = async (tid: string, body: any) => {
+    if (savingRef.current.has(tid)) return; // clique seguido na mesma linha: ignora até confirmar
+    const prev = items.find(t => t.id === tid); if (!prev) return;
+    const type = body.type ?? prev.type, category = body.category ?? prev.category;
+    const optimistic = { ...prev, type, category,
+      necessity: type === 'EXPENSE' ? (body.necessity !== undefined ? body.necessity : prev.necessity) : null,
+      status: category ? 'CLASSIFIED' : 'PENDING', uncertain: body.type ? false : prev.uncertain,
+      ...(body.type && body.type !== prev.type ? { confidence: 'HIGH', directionReason: 'usuário' } : {}) };
+    savingRef.current.add(tid); setSaving(new Set(savingRef.current));
+    setItems(p => p.map(t => t.id === tid ? optimistic : t));
+    try { const up = await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) });
+      setItems(p => p.map(t => t.id === tid ? { ...t, ...up } : t)); // só esta linha, sem recarregar a lista
+    } catch (e: any) { setItems(p => p.map(t => t.id === tid ? prev : t)); toast(e.message, false); }
+    finally { savingRef.current.delete(tid); setSaving(new Set(savingRef.current)); } };
   const bulk = async (body: object) => { try { await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) }); setSel(new Set()); await reload(); } catch (e: any) { toast(e.message, false); } };
   async function quick(maxReais: number, necessity: string) { try { const r = await api(`/api/statements/${id}/auto-fill`, { method: 'POST', body: JSON.stringify({ maxReais, necessity }) }); toast(`${r.applied} despesas classificadas.`); await reload(); } catch (e: any) { toast(e.message, false); } }
   const done = items.filter(resolved).length, pending = items.length - done; const doubt = (t: any) => t.confidence === 'LOW' || t.confidence === 'MEDIUM';
@@ -42,16 +56,16 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
         <button className="ml-auto text-xs text-slate-400 hover:text-white" onClick={() => setSel(new Set(shown.map(t => t.id)))}>Selecionar exibidas</button></div>
       <ul className="space-y-2">{shown.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; return (
         <li key={t.id} className={`card flex flex-wrap items-center gap-3 py-3 ${resolved(t) ? '' : 'border-amber-400/30'}`}>
-          <input type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
+          <input type="checkbox" aria-label="Selecionar" disabled={saving.has(t.id)} className="h-4 w-4 accent-cyan-400 disabled:opacity-50" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
           {resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
           <div className="min-w-0 flex-1 basis-40"><p className="flex items-center gap-2 text-sm font-medium text-white"><span className="truncate">{t.description}</span>{t.status === 'PENDING' && t.necessity && <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Estimado</span>}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
           <>{doubt(t) && <span className={`rounded-full px-2 py-0.5 text-xs ${t.confidence === 'LOW' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/5 text-slate-400'}`}>{t.confidence === 'LOW' ? 'Confiança baixa' : 'Confiança média'}{WHY[t.directionReason] ? `: ${WHY[t.directionReason]}` : ''}</span>}
             {t.amountCents >= 2000 ? <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Entrada ou saída">{[['INCOME', 'Entrada'], ['EXPENSE', 'Saída'], ['TRANSFER', 'Transferência']].map(([k, l]) => { const on = t.type === k || (k === 'INCOME' && t.type === 'REFUND');
-              return <button key={k} onClick={() => !on && patch(t.id, { type: k })} className={`px-3 py-1 transition-colors ${on ? 'bg-blue-500 font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>; })}</div>
+              return <button key={k} disabled={saving.has(t.id)} onClick={() => !on && patch(t.id, { type: k })} className={`flex items-center gap-1 px-3 py-1 transition-colors disabled:opacity-70 ${on ? 'bg-blue-500 font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>{on && saving.has(t.id) && <Loader2 size={12} className="animate-spin" />}{l}</button>; })}</div>
               : <span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{t.type === 'EXPENSE' ? 'Saída' : t.type === 'TRANSFER' ? 'Transferência' : 'Entrada'}</span>}
-            <select aria-label="Categoria" className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+            <select aria-label="Categoria" disabled={saving.has(t.id)} className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
             {t.type === 'EXPENSE' && <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Classificação">{[['ESSENTIAL', 'Essencial'], ['NON_ESSENTIAL', 'Não essencial']].map(([k, l]) =>
-              <button key={k} onClick={() => patch(t.id, { necessity: k })} className={`px-3 py-1 transition-colors ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>
+              <button key={k} disabled={saving.has(t.id)} onClick={() => patch(t.id, { necessity: k })} className={`px-3 py-1 transition-colors disabled:opacity-70 ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>
           <span className={`display w-28 text-right text-sm font-bold ${inc ? 'text-cyan-300' : 'text-slate-100'}`}>{t.type === 'EXPENSE' ? '−' : inc ? '+' : ''}{brl(t.amountCents)}</span></li>); })}
         {shown.length === 0 && <p className="py-8 text-center text-sm text-slate-500">Nada neste filtro.</p>}</ul></div>);
 }
