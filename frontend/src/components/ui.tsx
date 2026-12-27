@@ -1,4 +1,4 @@
-import { useEffect, useState, ReactNode } from 'react';
+import { useEffect, useId, useState, ReactNode } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 
 export const toast = (msg: string, ok = true) => window.dispatchEvent(new CustomEvent('finanly:toast', { detail: { msg, ok, id: Math.random() } }));
@@ -34,18 +34,34 @@ export function CountUp({ value, format }: { value: number; format: (n: number) 
 
 export const Skeleton = ({ className = '' }: { className?: string }) => <div className={`skeleton ${className}`} />;
 
-export const LogoMark = ({ size = 30, animated = false }: { size?: number; animated?: boolean }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className={animated ? 'logo-float shrink-0' : 'shrink-0'}>
-    <defs><linearGradient id="finanly-logo" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#3b82f6" /><stop offset="1" stopColor="#22d3ee" /></linearGradient></defs>
-    <rect width="64" height="64" rx="14" fill="#050b1a" />
-    <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="rgba(255,255,255,.12)" />
-    <g fill="url(#finanly-logo)">
-      <path className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '0s' } : undefined} d="M12 49V18a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v4.5a3 3 0 0 1-3 3H20v4h6a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-6v9.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3Z" />
-      <rect className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '.18s' } : undefined} x="32" y="28" width="8" height="24" rx="2.5" />
-      <rect className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '.36s' } : undefined} x="44" y="13" width="8" height="39" rx="2.5" />
-    </g>
-  </svg>
-);
+// Cada instância ganha o próprio gradiente: com id repetido, o navegador
+// apontava todas as logos para a primeira do documento, que no celular fica
+// na seção escondida do login, e a marca caía no preto.
+export const LogoMark = ({ size = 30, animated = false }: { size?: number; animated?: boolean }) => {
+  const gid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className={animated ? 'logo-float shrink-0' : 'shrink-0'}>
+      <defs>
+        <linearGradient id={gid} x1="0" y1="1" x2="1" y2="0">
+          <stop stopColor="#3b82f6" /><stop offset="1" stopColor="#22d3ee" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="14" fill="#0a1428" />
+      <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="rgba(255,255,255,.14)" />
+      <g fill={`url(#${gid})`}>
+        <path className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '0s' } : undefined} d="M12 49V18a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v4.5a3 3 0 0 1-3 3H20v4h6a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-6v9.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3Z" />
+        <rect className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '.18s' } : undefined} x="32" y="28" width="8" height="24" rx="2.5" />
+        <rect className={animated ? 'logo-bar' : undefined} style={animated ? { animationDelay: '.36s' } : undefined} x="44" y="13" width="8" height="39" rx="2.5" />
+      </g>
+      {animated && (
+        <>
+          <path className="logo-draw" d="M14 44 L26 34 L36 38 L48 20" fill="none" stroke="#e0f7ff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle className="logo-dot" cx="48" cy="20" r="3" fill="#e0f7ff" />
+        </>
+      )}
+    </svg>
+  );
+};
 
 export const Logo = () => (
   <div className="flex items-center gap-2.5">

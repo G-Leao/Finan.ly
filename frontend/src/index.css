@@ -25,6 +25,10 @@ body { @apply text-slate-300 antialiased; font-family: Figtree, system-ui, sans-
 .logo-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: logoBar 2.6s ease-in-out infinite; }
 .login-line { stroke-dasharray: 320; animation: drawLine 2.4s ease-out both; }
 .login-glow { animation: glowPulse 4.5s ease-in-out infinite; }
+@keyframes logoDraw { 0% { stroke-dashoffset: 64 } 55%, 100% { stroke-dashoffset: 0 } }
+@keyframes logoDot { 0%, 45% { opacity: 0; transform: scale(.4) } 60%, 100% { opacity: 1; transform: scale(1) } }
+.logo-draw { stroke-dasharray: 64; animation: logoDraw 3.2s ease-in-out infinite; }
+.logo-dot { transform-box: fill-box; transform-origin: center; animation: logoDot 3.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
 button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
