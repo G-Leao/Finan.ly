@@ -29,13 +29,14 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 
 "Não essencial" não é julgamento de lazer: é só uma forma de enxergar as próprias escolhas.
 
-> **Status honesto:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do **Nubank**; outros bancos passam por um leitor genérico, então confira os lançamentos na tela de revisão. O PDF precisa ter **texto selecionável**: imagens digitalizadas não são lidas. A IA é opcional e só funciona com `OPENAI_API_KEY` configurada no servidor.
+> **Status honesto:** em desenvolvimento ativo. Importe o extrato em PDF do seu banco e confira a leitura na tela de revisão. Há um leitor dedicado ao Nubank e um leitor genérico para outros bancos. O PDF precisa ter **texto selecionável**: imagens digitalizadas não são lidas. A IA de direção é opcional e só funciona com `GEMINI_API_KEY` configurada no servidor.
 
 ## Funcionalidades
 
 ### Importação e revisão
 - **Vários PDFs de uma vez** (até 36 arquivos, 15 MB cada, só `application/pdf`), lidos em memória, o arquivo não é guardado.
 - **Parser dedicado ao Nubank** e **leitor genérico** para outros bancos, que decide a direção (entrada/saída) por saldo, colunas, marcação C/D, sinal, palavra-chave e seção do PDF, nessa ordem.
+- **Estorno de compra** volta como estorno e abate a despesa. **Estorno de venda** desfaz um recebimento, então entra como saída. Os dois ganham a categoria Estornos e continuam conferíveis na revisão.
 - Quando não dá para saber a direção, a linha fica como **"Conferir"** em vez de virar chute; valores a partir de R$ 20 pedem confirmação de entrada ou saída na revisão.
 - **Bloqueio de duplicados:** hash do arquivo por usuário e impressão digital por transação evitam importar o mesmo extrato/lançamento duas vezes.
 - **Tela de revisão antes de contabilizar**, com classificação em lote, preenchimento automático das despesas pequenas ainda sem classificação e confirmação em transação atômica.

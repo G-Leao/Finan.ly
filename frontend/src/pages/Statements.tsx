@@ -9,7 +9,7 @@ export default function Statements({ onReview }: { onReview: (id: string) => voi
     try { const { results } = await api('/api/statements', { method: 'POST', body: fd }); setSel([]); setReport(results); await load();
     } catch (e: any) { setNotice(e.message); } finally { setBusy(false); } }
   return (
-    <div className="space-y-5"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Meus extratos</h1><p className="mt-1 text-sm text-slate-400">Envie quantos PDFs quiser. Se um falhar, os outros seguem normalmente.</p></header>
+    <div className="space-y-5"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Meus extratos</h1><p className="mt-1 text-sm text-slate-400">Importe o extrato em PDF do seu banco e confira cada leitura na revisão. Envie quantos PDFs quiser. Se um falhar, os outros seguem normalmente.</p></header>
       <label onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
         className={`flex cursor-pointer flex-col items-center gap-3 rounded-[24px] border-2 border-dashed px-6 py-12 text-center transition-all duration-200 ${over ? 'scale-[1.01] border-cyan-400 bg-cyan-400/10' : 'border-white/10 bg-white/[.02] hover:border-cyan-400/40'}`}>
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-cyan-400/10"><UploadCloud className="text-cyan-400" size={28} /></span>

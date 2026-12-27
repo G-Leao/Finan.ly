@@ -9,6 +9,10 @@ describe('parser Nubank', () => {
     const r = run('03 FEV 2025\nSalário + 3.000,00\nNetflix - 55,90\nTransferência para mesma titularidade 500,00\nEstorno compra + 20,00');
     expect(r.txs.map(t => t.type)).toEqual(['INCOME', 'EXPENSE', 'TRANSFER', 'REFUND']);
   });
+  it('separa estorno de compra de estorno de venda', () => {
+    const r = run('03 FEV 2025\nEstorno de compra Loja ABC 99,90\nEstorno de venda Marketplace 150,00\nVenda estornada Cliente 80,00');
+    expect(r.txs.map(t => t.type)).toEqual(['REFUND', 'EXPENSE', 'EXPENSE']);
+  });
   it('não chuta direção quando não há sinal, seção ou palavra-chave', () => {
     const r = run('04 MAR 2025\nMovimentação misteriosa 10,00'); expect(r.txs[0].uncertain).toBe(true); expect(r.warnings.length).toBe(1);
   });

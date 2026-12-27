@@ -21,4 +21,12 @@ describe('parser genérico', () => {
       .toEqual(['INCOME', 'INCOME', 'EXPENSE', 'EXPENSE']);
   });
   it('ignora nome do banco na descrição', () => { expect(run('16/09/2025 PIX RECEBIDO NU PAGAMENTOS SA 30,00').txs[0].type).toBe('INCOME'); });
+  it('separa estorno de compra de estorno de venda', () => {
+    expect(pick('17/09/2025 ESTORNO DE COMPRA LOJA ABC 99,90\n18/09/2025 ESTORNO DE VENDA MARKETPLACE 150,00\n19/09/2025 VENDA ESTORNADA CLIENTE 80,00\n20/09/2025 REEMBOLSO COMPRA FARMACIA 35,00').map(x => x[0]))
+      .toEqual(['REFUND', 'EXPENSE', 'EXPENSE', 'REFUND']);
+  });
+  it('estorno genérico segue a evidência forte do saldo', () => {
+    expect(pick('Extrato Banco Exemplo\n01/09/2025 SALDO ANTERIOR 1.000,00\n02/09/2025 ESTORNO LOJA ABC 50,00 1.050,00\n03/09/2025 ESTORNO PLATAFORMA 70,00 980,00').map(x => x[0]))
+      .toEqual(['REFUND', 'EXPENSE']);
+  });
 });

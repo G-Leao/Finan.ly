@@ -1,4 +1,5 @@
 import type { RawTx, TxType, BankParser } from './nubank';
+import { refundDirection, refundKind, refundType } from './refund';
 
 // Leitor genérico: serve para extratos de qualquer banco cujo PDF tenha texto.
 // A direção (entrada ou saída) é decidida, nesta ordem, por: conta do saldo > colunas débito/crédito > C/D > sinal > palavra-chave > seção do PDF.
@@ -19,7 +20,6 @@ export const detectBank = (head: string) => BANKS.find(([re]) => re.test(head))?
 const BANKWORDS = /nu pagamentos|pagamentos s\.?a\.?|institui[cç][aã]o de pagamento|\bip s\.?a\.?/gi; // nome do banco na descrição não indica a natureza
 const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
 const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i;
-const REFUND = /^(estorno|reembolso|devolu[cç][aã]o)/i;
 const IN_KW = /\b(recebid[oa]s?|cr[eé]dito( em conta| de sal[aá]rio)?|dep[oó]sito|sal[aá]rio|proventos?|benef[ií]cio|rendimentos?|resgate|reembolso|estorno|cashback|restitui[cç][aã]o|dividendos?|juros recebidos|pix (de|recebido)|transfer[eê]ncia recebida|ted recebida|doc recebido)\b/i;
 const OUT_KW = /\b(enviad[oa]s?|pagamento|pgto|compra|d[eé]bito( autom[aá]tico| em conta)?|saque|tarifa|boleto|fatura|mensalidade|anuidade|recarga|iof|pix (para|enviado)|transfer[eê]ncia (para|enviada)|ted enviada|doc enviado)\b/i;
 const IN_H = new RegExp('^(?:total (?:de |dos )?)?(?:entradas|cr[eé]ditos|receitas)(?:\\s*[:\\-]?\\s*[-+]?\\s*(?:R\\$)?\\s*' + NUM + ')?$', 'i');
@@ -101,9 +101,11 @@ export const generic: BankParser = {
         if (!dir) { const i = IN_KW.test(clean), o = OUT_KW.test(clean); if (i !== o) { dir = i ? 'IN' : 'OUT'; reason = 'palavra-chave'; } }
         if (!dir && mode) { dir = mode; reason = 'seção do PDF'; }
       }
+      const refund = refundKind(clean);
+      if (!card && refund && (!dir || reason === 'palavra-chave')) { dir = refundDirection(refund); reason = 'palavra-chave'; }
       if (bal) prevBal = signed(bal);
       const type: TxType = card && dir === 'IN' ? (/pagamento|pgto/i.test(clean) ? 'TRANSFER' : 'REFUND')
-        : OWN.test(clean) || OWN_TITLE.test(clean) ? 'TRANSFER' : REFUND.test(clean) ? 'REFUND' : dir === 'IN' ? 'INCOME' : 'EXPENSE';
+        : OWN.test(clean) || OWN_TITLE.test(clean) ? 'TRANSFER' : refund ? refundType(refund, dir) : dir === 'IN' ? 'INCOME' : 'EXPENSE';
       if (dir === 'IN') inSum += v.cents; else if (dir === 'OUT') outSum += v.cents; else if (type !== 'TRANSFER') unknown++;
       txs.push({ date: cur, description: desc.slice(0, 200), amountCents: v.cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER', reason: reason || 'indefinido' });
     } });
