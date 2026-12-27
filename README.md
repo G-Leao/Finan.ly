@@ -25,16 +25,16 @@
 
 Extrato em PDF é difícil de analisar: são páginas de lançamentos sem categoria nem resumo. O **Finanly** é um assistente financeiro pessoal full-stack que transforma esse arquivo em um retrato claro do seu mês.
 
-Você envia um ou vários extratos bancários em PDF e ele lê cada movimentação, separa **entradas, saídas, transferências e estornos**, sugere categorias, classifica as despesas como **essenciais ou não essenciais** e mostra tudo em um painel — com metas, comparação entre períodos e, opcionalmente, análise e chat com IA que respondem a partir dos seus números reais.
+Você envia um ou vários extratos bancários em PDF e ele lê cada movimentação, separa **entradas, saídas, transferências e estornos**, sugere categorias, classifica as despesas como **essenciais ou não essenciais** e mostra tudo em um painel, com metas, comparação entre períodos e, opcionalmente, análise e chat com IA que respondem a partir dos seus números reais.
 
 "Não essencial" não é julgamento de lazer: é só uma forma de enxergar as próprias escolhas.
 
-> **Status honesto:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do **Nubank**; outros bancos passam por um leitor genérico, então confira os lançamentos na tela de revisão. O PDF precisa ter **texto selecionável** — imagens digitalizadas não são lidas. A IA é opcional e só funciona com `OPENAI_API_KEY` configurada no servidor.
+> **Status honesto:** em desenvolvimento ativo. O leitor de PDF foi validado com extratos de conta do **Nubank**; outros bancos passam por um leitor genérico, então confira os lançamentos na tela de revisão. O PDF precisa ter **texto selecionável**: imagens digitalizadas não são lidas. A IA é opcional e só funciona com `OPENAI_API_KEY` configurada no servidor.
 
 ## Funcionalidades
 
 ### Importação e revisão
-- **Vários PDFs de uma vez** (até 36 arquivos, 15 MB cada, só `application/pdf`), lidos em memória — o arquivo não é guardado.
+- **Vários PDFs de uma vez** (até 36 arquivos, 15 MB cada, só `application/pdf`), lidos em memória, o arquivo não é guardado.
 - **Parser dedicado ao Nubank** e **leitor genérico** para outros bancos, que decide a direção (entrada/saída) por saldo, colunas, marcação C/D, sinal, palavra-chave e seção do PDF, nessa ordem.
 - Quando não dá para saber a direção, a linha fica como **"Conferir"** em vez de virar chute; valores a partir de R$ 20 pedem confirmação de entrada ou saída na revisão.
 - **Bloqueio de duplicados:** hash do arquivo por usuário e impressão digital por transação evitam importar o mesmo extrato/lançamento duas vezes.
@@ -52,7 +52,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - **Comparar** períodos lado a lado.
 
 ### IA (opcional)
-- **Análise** e **chat financeiro** via OpenAI (`gpt-4o-mini` por padrão): a IA só recebe dados resumidos já validados pelo backend e consulta o banco por ferramentas — ela não inventa números nem altera valores.
+- **Análise** e **chat financeiro** via OpenAI (`gpt-4o-mini` por padrão): a IA só recebe dados resumidos já validados pelo backend e consulta o banco por ferramentas, ela não inventa números nem altera valores.
 - **Classificação por IA** das movimentações pendentes.
 - Sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 e o restante do app funciona normalmente.
 
@@ -86,7 +86,7 @@ flowchart LR
 | Banco | PostgreSQL via Prisma 5 (schema + migrations) |
 | IA (opcional) | OpenAI (chat completions com ferramentas) |
 | Testes/CI | Vitest (parser e categorização); GitHub Actions (build + testes do backend, build do frontend) |
-| Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon — ver [`DEPLOY.md`](DEPLOY.md) |
+| Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon, ver [`DEPLOY.md`](DEPLOY.md) |
 
 ## Arquitetura
 
@@ -145,7 +145,7 @@ flowchart TB
 
 ### Modelo de dados
 
-`User` 1—N `Statement`, `Transaction`, `Goal` e `Preference` (regra); `Statement` 1—N `Transaction`. Valores monetários são guardados em centavos (`amountCents`). Tipos: `INCOME`, `EXPENSE`, `TRANSFER`, `REFUND`; essencialidade: `ESSENTIAL` / `NON_ESSENTIAL`; metas: `SAVINGS` / `CATEGORY_LIMIT`.
+`User` 1, N `Statement`, `Transaction`, `Goal` e `Preference` (regra); `Statement` 1, N `Transaction`. Valores monetários são guardados em centavos (`amountCents`). Tipos: `INCOME`, `EXPENSE`, `TRANSFER`, `REFUND`; essencialidade: `ESSENTIAL` / `NON_ESSENTIAL`; metas: `SAVINGS` / `CATEGORY_LIMIT`.
 
 ## API
 
@@ -176,14 +176,14 @@ Requisitos: **Node 20+**, **PostgreSQL** e **Git**. Passo a passo detalhado em [
 ```bash
 git clone https://github.com/G-Leao/Finan.ly.git finanly && cd finanly
 
-# backend (terminal 1) — http://localhost:3333
+# backend (terminal 1): http://localhost:3333
 cd backend
 cp .env.example .env        # preencha DATABASE_URL e JWT_SECRET
 npm install
 npx prisma migrate deploy   # aplica as migrations versionadas
 npm run dev
 
-# frontend (terminal 2) — http://localhost:5173
+# frontend (terminal 2): http://localhost:5173
 cd frontend
 npm install
 npm run dev
