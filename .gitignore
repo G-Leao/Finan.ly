@@ -9,8 +9,8 @@ dist/
 coverage/
 
 # ícones do PWA gerados no build por frontend/scripts/generate-icons.mjs
-frontend/public/icon-192.png
-frontend/public/icon-512.png
-frontend/public/icon-maskable-512.png
-frontend/public/apple-touch-icon.png
-frontend/public/favicon-32.png
+frontend/public/icon-v2-192.png
+frontend/public/icon-v2-512.png
+frontend/public/icon-v2-maskable-512.png
+frontend/public/apple-touch-icon-v2.png
+frontend/public/favicon-v2-32.png
