@@ -7,7 +7,7 @@ const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', '
 const AMT = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})';
 const toCents = (s: string) => parseInt(s.replace(/[.,]/g, ''), 10); // sem float: "1.234,56" -> 123456
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
+const OWN = /mesma titularidade|pr[óo]pria conta|entre (minhas |suas |nossas )?contas|contas pr[óo]prias|transfer[eê]ncia interna/i;
 const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i; // dinheiro indo/voltando dos seus investimentos não é receita nem despesa
 const IN_KW = /recebid|cr[eé]dito|dep[oó]sito|sal[aá]rio|proventos|benef[ií]cio|rendimento|resgate|cashback|restitui[cç][aã]o|dividendos/i;
 const OUT_KW = /enviad|pagamento|compra|d[eé]bito|boleto|saque|tarifa|fatura|mensalidade|anuidade|recarga|aplica[cç][aã]o/i;

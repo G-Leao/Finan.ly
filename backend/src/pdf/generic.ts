@@ -2,7 +2,7 @@ import type { RawTx, TxType, BankParser } from './nubank';
 import { refundDirection, refundKind, refundType } from './refund';
 
 // Leitor genérico: serve para extratos de qualquer banco cujo PDF tenha texto.
-// A direção (entrada ou saída) é decidida, nesta ordem, por: conta do saldo > colunas débito/crédito > C/D > sinal > palavra-chave > seção do PDF.
+// A direção (entrada ou saída) é decidida, nesta ordem, por: conta do saldo > colunas débito/crédito > coluna Tipo > C/D > sinal > palavra-chave > seção do PDF.
 // Se nada decidir, a linha vira "Conferir" em vez de chute.
 
 const MON = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -18,7 +18,12 @@ const BANKS: [RegExp, string][] = [
 export const detectBank = (head: string) => BANKS.find(([re]) => re.test(head))?.[1] ?? 'Extrato bancário';
 
 const BANKWORDS = /nu pagamentos|pagamentos s\.?a\.?|institui[cç][aã]o de pagamento|\bip s\.?a\.?/gi; // nome do banco na descrição não indica a natureza
-const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
+const OWN = /mesma titularidade|pr[óo]pria conta|entre (minhas |suas |nossas )?contas|contas pr[óo]prias|transfer[eê]ncia interna/i;
+// Coluna "Tipo" do extrato (Entrada, Saída, Transferência recebida/enviada,
+// Estorno/Devolução) no fim da descrição, antes do valor. Só vale quando o
+// cabeçalho da tabela anuncia a coluna, para não confundir com descrição comum.
+const TIPO_H = /\b(descri[çc][aã]o|hist[óo]rico|lan[çc]amentos?)\b.*\btipo\b.*\bvalor\b/i;
+const TIPO = /\s+(transfer[êe]ncia\s+(recebida|enviada)|estorno\s*\/\s*devolu[çc][aã]o|estorno|devolu[çc][aã]o|entrada|sa[íi]da|cr[ée]dito|d[ée]bito)$/i;
 const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i;
 const IN_KW = /\b(recebid[oa]s?|cr[eé]dito( em conta| de sal[aá]rio)?|dep[oó]sito|sal[aá]rio|proventos?|benef[ií]cio|rendimentos?|resgate|reembolso|estorno|cashback|restitui[cç][aã]o|dividendos?|juros recebidos|pix (de|recebido)|transfer[eê]ncia recebida|ted recebida|doc recebido)\b/i;
 const OUT_KW = /\b(enviad[oa]s?|pagamento|pgto|compra|d[eé]bito( autom[aá]tico| em conta)?|saque|tarifa|boleto|fatura|mensalidade|anuidade|recarga|iof|pix (para|enviado)|transfer[eê]ncia (para|enviada)|ted enviada|doc enviado)\b/i;
@@ -60,7 +65,7 @@ export const generic: BankParser = {
     const text = pages.join('\n'); const year = docYear(text);
     const card = /fatura/i.test(text.slice(0, 1500)) && /(vencimento|pagamento m[ií]nimo)/i.test(text); // fatura: compra positiva, pagamento negativo
     const txs: RawTx[] = []; const warnings: string[] = [];
-    let cur: Date | null = null, mode: 'IN' | 'OUT' | null = null, prevBal: number | null = null, pend: string[] = [];
+    let cur: Date | null = null, mode: 'IN' | 'OUT' | null = null, prevBal: number | null = null, pend: string[] = [], tipoCol = false;
     let expIn = 0, expOut = 0, inSum = 0, outSum = 0, unknown = 0;
     const totals = (s: string) => {
       const i = s.match(new RegExp('total (?:de |dos )?(?:entradas|cr[eé]ditos|receitas)\\D{0,12}(' + NUM + ')', 'i')); if (i) expIn += parseInt(i[1].replace(/[.,]/g, ''), 10);
@@ -71,6 +76,7 @@ export const generic: BankParser = {
       totals(line);
       const d = dateOf(line, year); let rest = line; const hasDate = !!d;
       if (d) { cur = d[0]; rest = d[1]; pend = []; }
+      if (TIPO_H.test(rest)) { tipoCol = true; pend = []; continue; }
       if (IN_H.test(rest)) { mode = 'IN'; pend = []; continue; }
       if (OUT_H.test(rest)) { mode = 'OUT'; pend = []; continue; }
       if (/^saldo\s+(anterior|inicial|final|do dia|em \d)/i.test(rest)) { const a = amounts(rest); if (a.length) prevBal = signed(a[a.length - 1]); pend = []; continue; }
@@ -81,6 +87,19 @@ export const generic: BankParser = {
       const before = rest.slice(0, as[0].start).trim();
       let desc = (hasDate ? before : [...pend, before].join(' ')).replace(/\s*R\$\s*$/, '').replace(/[-–:]+\s*$/, '').trim() || 'Sem descrição';
       pend = [];
+      // Rótulo da coluna Tipo: sai da descrição e vira evidência forte de direção.
+      let tipo: { dir: 'IN' | 'OUT'; transfer?: boolean; refund?: boolean } | null = null;
+      if (tipoCol && !card) {
+        const tm = desc.match(TIPO);
+        if (tm) {
+          const label = tm[1].toLowerCase();
+          tipo = /recebida/.test(label) ? { dir: 'IN', transfer: true }
+            : /enviada/.test(label) ? { dir: 'OUT', transfer: true }
+            : /estorno|devolu/.test(label) ? { dir: 'IN', refund: true }
+            : /entrada|cr[ée]dito/.test(label) ? { dir: 'IN' } : { dir: 'OUT' };
+          desc = desc.slice(0, tm.index).trim() || 'Sem descrição';
+        }
+      }
       const clean = desc.replace(BANKWORDS, ' ');
       let v = as[0]; const bal = as.length >= 2 ? as[as.length - 1] : undefined;
       let dir: 'IN' | 'OUT' | null = null, reason = '';
@@ -96,6 +115,7 @@ export const generic: BankParser = {
           const b = signed(bal);
           if (Math.abs(prevBal + v.cents - b) <= 1) { dir = 'IN'; reason = 'saldo'; } else if (Math.abs(prevBal - v.cents - b) <= 1) { dir = 'OUT'; reason = 'saldo'; }
         }
+        if (!dir && tipo) { dir = tipo.dir; reason = 'coluna tipo'; }
         if (!dir && v.cd) { dir = v.cd === 'C' ? 'IN' : 'OUT'; reason = 'C/D'; }
         if (!dir && (v.neg || v.pos)) { dir = v.neg ? 'OUT' : 'IN'; reason = 'sinal'; }
         if (!dir) { const i = IN_KW.test(clean), o = OUT_KW.test(clean); if (i !== o) { dir = i ? 'IN' : 'OUT'; reason = 'palavra-chave'; } }
@@ -105,8 +125,11 @@ export const generic: BankParser = {
       if (!card && refund && (!dir || reason === 'palavra-chave')) { dir = refundDirection(refund); reason = 'palavra-chave'; }
       if (bal) prevBal = signed(bal);
       const type: TxType = card && dir === 'IN' ? (/pagamento|pgto/i.test(clean) ? 'TRANSFER' : 'REFUND')
-        : OWN.test(clean) || OWN_TITLE.test(clean) ? 'TRANSFER' : refund ? refundType(refund, dir) : dir === 'IN' ? 'INCOME' : 'EXPENSE';
-      if (dir === 'IN') inSum += v.cents; else if (dir === 'OUT') outSum += v.cents; else if (type !== 'TRANSFER') unknown++;
+        : tipo?.transfer || OWN.test(clean) || OWN_TITLE.test(clean) ? 'TRANSFER'
+        : refund ? refundType(refund, dir) : tipo?.refund ? 'REFUND' : dir === 'IN' ? 'INCOME' : 'EXPENSE';
+      // Transferência entre contas próprias não é receita nem despesa: fora dos totais.
+      if (type === 'INCOME' || type === 'REFUND') inSum += v.cents; else if (type === 'EXPENSE' && dir) outSum += v.cents;
+      if (!dir && type !== 'TRANSFER') unknown++;
       txs.push({ date: cur, description: desc.slice(0, 200), amountCents: v.cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER', reason: reason || 'indefinido' });
     } });
     if (!txs.length) warnings.push('Nenhuma movimentação reconhecida. Se o PDF for uma foto ou digitalização, baixe o extrato em PDF direto pelo app ou site do banco.');
