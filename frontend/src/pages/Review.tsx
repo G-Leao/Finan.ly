@@ -3,14 +3,23 @@ const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 
 const TYPES = [['INCOME', 'Receita'], ['EXPENSE', 'Despesa'], ['TRANSFER', 'Transferência'], ['REFUND', 'Estorno']];
 const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['doubt', 'Conferir direção'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 const resolved = (t: any) => t.type !== 'EXPENSE' || !!t.necessity; // direção incerta não bloqueia: aparece como "Conferir"
-const WHY: Record<string, string> = { 'palavra-chave': 'pela descrição', fatura: 'pela regra da fatura', indefinido: 'sem indicação no extrato' };
+const WHY: Record<string, string> = { 'palavra-chave': 'pela descrição', fatura: 'pela regra da fatura', indefinido: 'sem indicação no extrato', IA: 'sugerido pela IA, confira', aprendido: 'pelo que você já corrigiu antes' };
 const sel_ = 'rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-200 outline-none';
 export default function Review({ id, onClose }: { id: string; onClose: () => void }) {
-  const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false); const [askLow, setAskLow] = useState(false);
+  const [st, setSt] = useState<any>(null); const [items, setItems] = useState<any[]>([]); const [f, setF] = useState('all'); const [sel, setSel] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false); const [askLow, setAskLow] = useState(false); const [saving, setSaving] = useState<Set<string>>(new Set()); const [bulkBusy, setBulkBusy] = useState(false);
   useEffect(() => { api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); }).catch(e => toast(e.message, false)); }, [id]);
   const reload = () => api(`/api/statements/${id}/review`).then(r => { setSt(r.statement); setItems(r.items); });
-  const patch = async (tid: string, body: object) => { try { await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) }); await reload(); } catch (e: any) { toast(e.message, false); } };
-  const bulk = async (body: object) => { try { await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) }); setSel(new Set()); await reload(); } catch (e: any) { toast(e.message, false); } };
+  // Otimista: a linha muda na hora, todos os controles dela travam enquanto salva
+  // e, se o servidor recusar, volta ao valor anterior com aviso. Nada some em silêncio.
+  const patch = async (tid: string, body: any) => {
+    if (saving.has(tid)) return;
+    const before = items.find(t => t.id === tid);
+    setSaving(p => new Set(p).add(tid));
+    setItems(p => p.map(t => t.id === tid ? { ...t, ...body, necessity: body.type && body.type !== 'EXPENSE' ? null : (body.necessity ?? t.necessity), uncertain: body.type ? false : t.uncertain, confidence: body.type ? 'HIGH' : t.confidence } : t));
+    try { const up = await api(`/api/transactions/${tid}`, { method: 'PATCH', body: JSON.stringify(body) }); setItems(p => p.map(t => t.id === tid ? { ...t, ...up } : t)); }
+    catch (e: any) { if (before) setItems(p => p.map(t => t.id === tid ? before : t)); toast(e.message, false); }
+    finally { setSaving(p => { const n = new Set(p); n.delete(tid); return n; }); } };
+  const bulk = async (body: object) => { if (bulkBusy) return; setBulkBusy(true); try { await api('/api/transactions/bulk', { method: 'POST', body: JSON.stringify({ ids: [...sel], ...body }) }); setSel(new Set()); await reload(); } catch (e: any) { toast(e.message, false); } finally { setBulkBusy(false); } };
   async function quick(maxReais: number, necessity: string) { try { const r = await api(`/api/statements/${id}/auto-fill`, { method: 'POST', body: JSON.stringify({ maxReais, necessity }) }); toast(`${r.applied} despesas classificadas.`); await reload(); } catch (e: any) { toast(e.message, false); } }
   const done = items.filter(resolved).length, pending = items.length - done; const doubt = (t: any) => t.confidence === 'LOW' || t.confidence === 'MEDIUM';
   const shown = items.filter(t => f === 'all' || (f === 'pending' ? !resolved(t) : f === 'doubt' ? doubt(t) : t.type === f));
@@ -21,7 +30,7 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
   if (!st) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4"><button onClick={onClose} className="flex items-center gap-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} />Voltar aos extratos</button>
-      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. O Finanly já classificou o que conseguiu. Confira se quiser: você também pode mudar depois, em Movimentações. Em valores a partir de R$ 20, confira se é entrada ou saída.</p></header>
+      <header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Revisar importação</h1><p className="mt-1 truncate text-sm text-slate-400">{st.fileName}. O Finanly já classificou o que conseguiu. Confira se quiser: você também pode mudar depois, em Movimentações. Confira principalmente as linhas marcadas como confiança baixa ou média.</p></header>
       {pending > 0 && <div className="card flex flex-wrap items-center gap-2 py-3 text-sm"><span className="text-slate-300">Faltam {pending}. Resolver rápido:</span>
         <button className={sel_} onClick={() => quick(20, 'NON_ESSENTIAL')}>Gastos até R$ 20: não essencial</button><button className={sel_} onClick={() => quick(20, 'ESSENTIAL')}>Gastos até R$ 20: essencial</button></div>}
       <div className="sticky top-14 z-10 -mx-1 space-y-3 rounded-2xl border border-white/10 bg-navy-950/90 p-4 backdrop-blur-xl md:top-2">
@@ -29,9 +38,9 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
           <div className="h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500" style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div></div>
           <button className="btn" disabled={busy || !items.length} onClick={tryConfirm}>{busy && <Loader2 size={16} className="animate-spin" />}Confirmar importação</button></div>
         {sel.size > 0 && <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs"><span className="text-slate-300">{sel.size} selecionadas</span>
-          <button className={sel_} onClick={() => bulk({ necessity: 'ESSENTIAL' })}>Essencial</button><button className={sel_} onClick={() => bulk({ necessity: 'NON_ESSENTIAL' })}>Não essencial</button>
-          <select aria-label="Categoria em lote" className={sel_} value="" onChange={e => bulk({ category: e.target.value })}><option value="" disabled>Categoria…</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
-          <select aria-label="Tipo em lote" className={sel_} value="" onChange={e => bulk({ type: e.target.value })}><option value="" disabled>Tipo…</option>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <button disabled={bulkBusy} className={sel_} onClick={() => bulk({ necessity: 'ESSENTIAL' })}>Essencial</button><button disabled={bulkBusy} className={sel_} onClick={() => bulk({ necessity: 'NON_ESSENTIAL' })}>Não essencial</button>
+          <select disabled={bulkBusy} aria-label="Categoria em lote" className={sel_} value="" onChange={e => bulk({ category: e.target.value })}><option value="" disabled>Categoria…</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+          <select disabled={bulkBusy} aria-label="Tipo em lote" className={sel_} value="" onChange={e => bulk({ type: e.target.value })}><option value="" disabled>Tipo…</option>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <button className="ml-auto text-slate-500 hover:text-white" onClick={() => setSel(new Set())}>Limpar</button></div>}</div>
       {askLow && <div className="card space-y-3 border-amber-400/40" role="dialog" aria-label="Confirmar linhas incertas"><p className="text-sm font-semibold text-amber-300">{lowRows.length} {lowRows.length === 1 ? 'movimentação' : 'movimentações'} com entrada ou saída incerta</p>
         <p className="text-xs text-slate-400">O extrato não deixou claro se cada linha é entrada ou saída. Ao aceitar, elas entram nos cálculos do jeito que estão abaixo. Você pode corrigir depois em Movimentações.</p>
@@ -40,18 +49,17 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
           <button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 hover:text-white" onClick={() => { setAskLow(false); setF('doubt'); }}>Revisar antes</button></div></div>}
       <div className="flex flex-wrap items-center gap-2">{FILTERS.map(([k, l]) => <button key={k} onClick={() => setF(k)} className={`rounded-full border px-3 py-1 text-xs ${f === k ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>{l}</button>)}
         <button className="ml-auto text-xs text-slate-400 hover:text-white" onClick={() => setSel(new Set(shown.map(t => t.id)))}>Selecionar exibidas</button></div>
-      <ul className="space-y-2">{shown.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; return (
+      <ul className="space-y-2">{shown.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; const sv = saving.has(t.id); return (
         <li key={t.id} className={`card flex flex-wrap items-center gap-3 py-3 ${resolved(t) ? '' : 'border-amber-400/30'}`}>
-          <input type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
-          {resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
+          <input disabled={sv} type="checkbox" aria-label="Selecionar" className="h-4 w-4 accent-cyan-400" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
+          {sv ? <Loader2 size={18} className="animate-spin text-cyan-400" aria-label="Salvando" /> : resolved(t) ? <CheckCircle2 size={18} className="text-cyan-400" /> : <Circle size={18} className="text-amber-300" />}
           <div className="min-w-0 flex-1 basis-40"><p className="flex items-center gap-2 text-sm font-medium text-white"><span className="truncate">{t.description}</span>{t.status === 'PENDING' && t.necessity && <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Estimado</span>}</p><p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} · página {t.page}</p></div>
           <>{doubt(t) && <span className={`rounded-full px-2 py-0.5 text-xs ${t.confidence === 'LOW' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/5 text-slate-400'}`}>{t.confidence === 'LOW' ? 'Confiança baixa' : 'Confiança média'}{WHY[t.directionReason] ? `: ${WHY[t.directionReason]}` : ''}</span>}
-            {t.amountCents >= 2000 ? <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Entrada ou saída">{[['INCOME', 'Entrada'], ['EXPENSE', 'Saída'], ['TRANSFER', 'Transferência']].map(([k, l]) => { const on = t.type === k || (k === 'INCOME' && t.type === 'REFUND');
-              return <button key={k} onClick={() => !on && patch(t.id, { type: k })} className={`px-3 py-1 transition-colors ${on ? 'bg-blue-500 font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>; })}</div>
-              : <span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{t.type === 'EXPENSE' ? 'Saída' : t.type === 'TRANSFER' ? 'Transferência' : 'Entrada'}</span>}
-            <select aria-label="Categoria" className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+            <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Entrada ou saída">{[['INCOME', 'Entrada'], ['EXPENSE', 'Saída'], ['TRANSFER', 'Transferência']].map(([k, l]) => { const on = t.type === k || (k === 'INCOME' && t.type === 'REFUND');
+              return <button key={k} disabled={sv} aria-pressed={on} onClick={() => !on && patch(t.id, { type: k })} className={`min-h-9 px-3 py-2 transition-colors disabled:opacity-50 ${on ? 'bg-blue-500 font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>; })}</div>
+            <select disabled={sv} aria-label="Categoria" className={sel_} value={t.category ?? ''} onChange={e => patch(t.id, { category: e.target.value })}><option value="" disabled>Categoria</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
             {t.type === 'EXPENSE' && <div className="flex overflow-hidden rounded-full border border-white/10 text-xs" role="group" aria-label="Classificação">{[['ESSENTIAL', 'Essencial'], ['NON_ESSENTIAL', 'Não essencial']].map(([k, l]) =>
-              <button key={k} onClick={() => patch(t.id, { necessity: k })} className={`px-3 py-1 transition-colors ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>
+              <button key={k} disabled={sv} aria-pressed={t.necessity === k} onClick={() => patch(t.id, { necessity: k })} className={`min-h-9 px-3 py-2 transition-colors disabled:opacity-50 ${t.necessity === k ? 'bg-cyan-400 font-semibold text-navy-950' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>)}</div>}</>
           <span className={`display w-28 text-right text-sm font-bold ${inc ? 'text-cyan-300' : 'text-slate-100'}`}>{t.type === 'EXPENSE' ? '−' : inc ? '+' : ''}{brl(t.amountCents)}</span></li>); })}
         {shown.length === 0 && <p className="py-8 text-center text-sm text-slate-500">Nada neste filtro.</p>}</ul></div>);
 }
