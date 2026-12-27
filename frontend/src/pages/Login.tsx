@@ -1,7 +1,27 @@
 import { useEffect, useState, FormEvent } from 'react';
 import { Eye, EyeOff, FileText, Brain, ShieldCheck, Loader2 } from 'lucide-react';
 import { api, token } from '../api';
-import { Logo } from '../components/ui';
+import { Logo, LogoMark } from '../components/ui';
+
+// Painel vivo acima do formulário: a marca flutuando sobre a linha do gráfico
+// se desenhando, para a tela não ficar estática no celular nem no computador.
+function LoginArt() {
+  return (
+    <div aria-hidden className="relative mb-2 flex h-36 w-full max-w-sm items-center justify-center overflow-hidden rounded-[24px] border border-cyan-400/15 bg-gradient-to-br from-blue-500/[.12] via-transparent to-cyan-400/[.08] md:h-44">
+      <span className="login-glow absolute h-40 w-40 rounded-full bg-cyan-400/20 blur-3xl" />
+      <svg className="absolute inset-x-0 bottom-0 h-24 w-full" viewBox="0 0 320 96" preserveAspectRatio="none">
+        <defs><linearGradient id="login-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#22d3ee" stopOpacity=".35" /><stop offset="100%" stopColor="#22d3ee" stopOpacity="0" /></linearGradient></defs>
+        <path d="M0 84 L48 70 L96 76 L144 52 L192 58 L240 30 L288 36 L320 14 L320 96 L0 96 Z" fill="url(#login-area)" />
+        <path className="login-line" d="M0 84 L48 70 L96 76 L144 52 L192 58 L240 30 L288 36 L320 14" fill="none" stroke="#22d3ee" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="240" cy="30" r="4" fill="#22d3ee" /><circle cx="320" cy="14" r="4" fill="#22d3ee" />
+      </svg>
+      <div className="relative flex flex-col items-center gap-2">
+        <LogoMark size={64} animated />
+        <span className="display text-lg font-extrabold text-white">Finanly</span>
+      </div>
+    </div>
+  );
+}
 
 const FEATS: [typeof FileText, string, string][] = [
   [FileText, 'Importe vários extratos de uma vez', 'Arraste os PDFs e o Finanly lê cada movimentação.'],
@@ -51,12 +71,15 @@ export default function Login({ onDone }: { onDone: () => void }) {
         <p className="text-xs text-slate-500">Feito para a LGPD: seus dados, suas regras.</p>
       </section>
 
-      <section className="flex items-center justify-center p-5">
+      <section className="flex flex-col items-center justify-center p-5">
+        <LoginArt />
         <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-7" noValidate>
-          <div className="md:hidden"><Logo /></div>
-          <div>
-            <h2 className="display text-2xl font-bold text-white">{mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'}</h2>
-            <p className="mt-1 text-sm text-slate-400">{mode === 'login' ? 'Entre para ver suas finanças.' : 'Leva menos de um minuto.'}</p>
+          <div className="flex items-center gap-3">
+            <LogoMark size={40} animated />
+            <div>
+              <h2 className="display text-2xl font-bold text-white">{mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'}</h2>
+              <p className="mt-0.5 text-sm text-slate-400">{mode === 'login' ? 'Entre para ver suas finanças.' : 'Leva menos de um minuto.'}</p>
+            </div>
           </div>
           {mode === 'register' && <input className="input" placeholder="Seu nome (opcional)" aria-label="Nome" autoComplete="name" maxLength={80} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}
           <input className="input" type="email" inputMode="email" autoCapitalize="none" placeholder="E-mail" aria-label="E-mail" autoComplete="email" required value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />

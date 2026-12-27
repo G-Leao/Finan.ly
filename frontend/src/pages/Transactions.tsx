@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, ArrowUpRight, Repeat2, Pencil, Sparkles, Loader2, Undo2 } from 'lucide-react'; import { api, brl, token, API } from '../api'; import { Skeleton, toast } from '../components/ui';
+import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, ArrowUpRight, Repeat2, Pencil, Sparkles, Loader2, Undo2, ChevronLeft, ChevronRight } from 'lucide-react'; import { api, brl, token, API } from '../api'; import { Skeleton, toast } from '../components/ui';
 const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
 const TYPES = [['', 'Todos'], ['INCOME', 'Receitas'], ['EXPENSE', 'Despesas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 const FIELD: Record<string, string> = { description: 'Descrição', date: 'Data', amountCents: 'Valor', type: 'Tipo', category: 'Categoria', necessity: 'Classificação' };
 const VAL: Record<string, string> = { INCOME: 'Receita', EXPENSE: 'Despesa', TRANSFER: 'Transferência', REFUND: 'Estorno', ESSENTIAL: 'Essencial', NON_ESSENTIAL: 'Não essencial' };
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const shiftMonth = (m: string, delta: number) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + delta, 1)); return d.toISOString().slice(0, 7); };
+const monthParams = (m: string): Record<string, string> => { if (!m) return {}; const [y, mo] = m.split('-').map(Number); const last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); return { from: `${m}-01`, to: `${m}-${String(last).padStart(2, '0')}` }; };
+const mlong = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const show = (f: string, v: string | null) => v === null ? '-' : f === 'date' ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : f === 'amountCents' ? brl(Number(v)) : VAL[v] ?? v;
 export default function Transactions() {
-  const [rows, setRows] = useState<any[] | null>(null); const [q, setQ] = useState(''); const [type, setType] = useState(''); const [bank, setBank] = useState(''); const [cat, setCat] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
+  const [rows, setRows] = useState<any[] | null>(null); const [month, setMonth] = useState(thisMonth()); const [q, setQ] = useState(''); const [type, setType] = useState(''); const [bank, setBank] = useState(''); const [cat, setCat] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
   const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false); const [nf, setNf] = useState({ description: '', date: '', amount: '', type: 'EXPENSE', category: 'Outros', necessity: '' }); const [edit, setEdit] = useState<{ id: string; description: string; date: string; amount: string } | null>(null); const [hist, setHist] = useState<any[]>([]); const [saving, setSaving] = useState<Set<string>>(new Set()); const [savingNew, setSavingNew] = useState(false);
-  const load = () => api(`/api/transactions?${new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(bank && { bank }), ...(cat && { category: cat }), ...(min && { min }), ...(max && { max }) })}`).then(setRows);
-  async function exportCsv() { const qs = new URLSearchParams({ ...(q && { q }), ...(type && { type }), ...(cat && { category: cat }), ...(bank && { bank }), ...(min && { min }), ...(max && { max }) });
+  const load = () => api(`/api/transactions?${new URLSearchParams({ ...monthParams(month), ...(q && { q }), ...(type && { type }), ...(bank && { bank }), ...(cat && { category: cat }), ...(min && { min }), ...(max && { max }) })}`).then(setRows);
+  async function exportCsv() { const qs = new URLSearchParams({ ...monthParams(month), ...(q && { q }), ...(type && { type }), ...(cat && { category: cat }), ...(bank && { bank }), ...(min && { min }), ...(max && { max }) });
     const r = await fetch(`${API}/api/transactions/export?${qs}`, { headers: { Authorization: `Bearer ${token.get()}` } }); if (!r.ok) return toast('Não foi possível exportar.', false);
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'finanly-movimentacoes.csv'; a.click(); URL.revokeObjectURL(url); }
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, type, cat, bank, min, max]);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [month, q, type, cat, bank, min, max]);
   // Otimista com a linha travada enquanto salva: muda na hora, spinner na linha,
   // e volta ao valor anterior se o servidor recusar.
   const patch = async (id: string, body: any, msg: string) => {
@@ -32,10 +36,27 @@ export default function Transactions() {
     toast('Movimentação registrada.'); setAdding(false); setNf({ ...nf, description: '', amount: '' }); load(); } catch (e: any) { toast(e.message, false); } finally { setSavingNew(false); } }
   async function similar(t: any) { try { const r = await api(`/api/transactions/${t.id}`, { method: 'PATCH', body: JSON.stringify({ necessity: t.necessity, applyToSimilar: true }) }); toast(r.similarUpdated ? `${r.similarUpdated} movimentações iguais atualizadas.` : 'Não há outras movimentações iguais.'); load(); } catch (e: any) { toast(e.message, false); } }
   const pending = rows?.filter(r => r.status === 'PENDING').length ?? 0;
+  const totals = (rows ?? []).reduce((a, t) => { if (t.type === 'INCOME') a.in += t.amountCents; else if (t.type === 'EXPENSE') a.out += t.amountCents; else if (t.type === 'REFUND') a.out -= t.amountCents; return a; }, { in: 0, out: 0 });
+  const navBtn = 'grid h-9 w-9 place-items-center rounded-full border border-white/10 text-slate-300 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-30';
   return (
     <div className="space-y-5"><div className="flex flex-wrap items-end justify-between gap-3"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Movimentações</h1>
       <p className="mt-1 text-sm text-slate-400">{rows ? `${rows.length} encontradas${pending ? ` · ${pending} aguardando classificação` : ''}` : 'Carregando…'}</p></header>
       {pending > 0 && <button className="btn" onClick={ai} disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}Classificar pendentes com IA</button>}</div>
+      <div className="card flex flex-wrap items-center gap-3 py-3">
+        <div className="flex items-center gap-2" role="group" aria-label="Mês exibido">
+          <button className={navBtn} aria-label="Mês anterior" disabled={!month} onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={16} /></button>
+          <input type="month" className="input w-44 py-2" aria-label="Filtrar por mês" value={month} onChange={e => setMonth(e.target.value)} />
+          <button className={navBtn} aria-label="Próximo mês" disabled={!month || month >= thisMonth()} onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={16} /></button>
+        </div>
+        <button onClick={() => setMonth(month ? '' : thisMonth())} aria-pressed={!month} className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${!month ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>Todos os períodos</button>
+        {month && month !== thisMonth() && <button onClick={() => setMonth(thisMonth())} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-400 transition-colors hover:text-white">Mês atual</button>}
+        <dl className="ml-auto flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-2"><dt className="text-slate-400">Entradas</dt><dd className="display font-bold text-cyan-300">{brl(totals.in)}</dd></div>
+          <div className="flex items-baseline gap-2"><dt className="text-slate-400">Gastos</dt><dd className="display font-bold text-white">{brl(totals.out)}</dd></div>
+          <div className="flex items-baseline gap-2"><dt className="text-slate-400">Sobra</dt><dd className={`display font-bold ${totals.in - totals.out >= 0 ? 'text-cyan-300' : 'text-red-300'}`}>{brl(totals.in - totals.out)}</dd></div>
+        </dl>
+        <p className="w-full text-[11px] capitalize text-slate-500">{month ? mlong(month) : 'Todos os períodos'}, sem contar transferências entre suas contas.</p>
+      </div>
       <div className="flex justify-end gap-2"><button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition-colors hover:text-white" onClick={exportCsv}>Exportar CSV</button><button className="btn" onClick={() => setAdding(!adding)}>{adding ? 'Cancelar' : 'Nova movimentação'}</button></div>
       {adding && <div className="card grid gap-3 sm:grid-cols-2"><input className="input sm:col-span-2" placeholder="Descrição" aria-label="Descrição" maxLength={200} value={nf.description} onChange={e => setNf({ ...nf, description: e.target.value })} />
         <input className="input" type="date" aria-label="Data" value={nf.date} onChange={e => setNf({ ...nf, date: e.target.value })} /><input className="input" type="number" min="0" step="0.01" placeholder="Valor (R$)" aria-label="Valor" value={nf.amount} onChange={e => setNf({ ...nf, amount: e.target.value })} />
@@ -47,7 +68,7 @@ export default function Transactions() {
         <div className="flex flex-wrap items-center gap-2">{TYPES.map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`rounded-full border px-3 py-1 text-xs transition-colors ${type === k ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>{l}</button>)}
           <span className="mx-1 hidden h-4 w-px bg-white/10 sm:block" /><select className="input w-40 py-1.5" aria-label="Filtrar por categoria" value={cat} onChange={e => setCat(e.target.value)}><option value="">Todas as categorias</option><option value="Pendente">Pendente</option>{CATS.map(c => <option key={c}>{c}</option>)}</select><input className="input w-28 py-1.5" placeholder="Banco" aria-label="Banco" value={bank} onChange={e => setBank(e.target.value)} />
           <input className="input w-24 py-1.5" type="number" placeholder="Mín. R$" aria-label="Valor mínimo" value={min} onChange={e => setMin(e.target.value)} /><input className="input w-24 py-1.5" type="number" placeholder="Máx. R$" aria-label="Valor máximo" value={max} onChange={e => setMax(e.target.value)} /></div></div>
-      {!rows ? <div className="space-y-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-16" />)}</div> : rows.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Nada por aqui. Ajuste os filtros ou importe um extrato.</p> :
+      {!rows ? <div className="space-y-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-16" />)}</div> : rows.length === 0 ? <div className="py-10 text-center"><p className="text-sm text-slate-500">Nada por aqui{month ? ` em ${mlong(month)}` : ''}. Ajuste os filtros ou importe um extrato.</p>{month && <button className="mt-4 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition-colors hover:text-white" onClick={() => setMonth('')}>Ver todos os períodos</button>}</div> :
         <ul className="space-y-2">{rows.map(t => { const inc = t.type === 'INCOME' || t.type === 'REFUND'; const Ic = t.type === 'TRANSFER' ? Repeat2 : inc ? ArrowDownLeft : ArrowUpRight; const sv = saving.has(t.id); return (
           <li key={t.id} className="card flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${inc ? 'bg-cyan-400/10 text-cyan-400' : 'bg-white/5 text-slate-400'}`}>{sv ? <Loader2 size={18} className="animate-spin" aria-label="Salvando" /> : <Ic size={18} />}</span>
             <div className="min-w-0 flex-1 basis-48"><p className="group flex items-center gap-2 truncate text-sm font-medium text-white"><span className="truncate">{t.description}</span><button disabled={sv} aria-label="Editar movimentação" onClick={() => openEdit(t)} className="text-slate-600 transition-colors hover:text-cyan-400"><Pencil size={13} /></button></p>

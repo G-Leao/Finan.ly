@@ -7,3 +7,10 @@ dist/
 *.log
 .DS_Store
 coverage/
+
+# ícones do PWA gerados no build por frontend/scripts/generate-icons.mjs
+frontend/public/icon-192.png
+frontend/public/icon-512.png
+frontend/public/icon-maskable-512.png
+frontend/public/apple-touch-icon.png
+frontend/public/favicon-32.png
