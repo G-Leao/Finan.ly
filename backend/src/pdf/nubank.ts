@@ -9,8 +9,8 @@ const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency'
 const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
 const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i; // dinheiro indo/voltando dos seus investimentos não é receita nem despesa
 const REFUND = /estorno|reembolso|devolu[cç][aã]o/i;
-const IN_KW = /recebid|cr[eé]dito|dep[oó]sito|sal[aá]rio|rendimento|resgate|cashback/i;
-const OUT_KW = /enviad|pagamento|compra|d[eé]bito|boleto|saque|tarifa|fatura|aplica[cç][aã]o/i;
+const IN_KW = /recebid|cr[eé]dito|dep[oó]sito|sal[aá]rio|proventos|benef[ií]cio|rendimento|resgate|cashback|restitui[cç][aã]o|dividendos/i;
+const OUT_KW = /enviad|pagamento|compra|d[eé]bito|boleto|saque|tarifa|fatura|mensalidade|anuidade|recarga|aplica[cç][aã]o/i;
 const dateOf = (line: string): [Date, string] | null => {
   let m = line.match(/^(\d{1,2}) (JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ) (\d{4})(.*)$/i);
   if (m) return [new Date(Date.UTC(+m[3], MONTHS.indexOf(m[2].toUpperCase()), +m[1])), m[4]];

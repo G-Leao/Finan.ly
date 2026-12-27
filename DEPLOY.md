@@ -16,6 +16,7 @@ Frontend na Vercel, backend no Render, banco no Neon. Tudo tem plano gratuito.
    - `DATABASE_URL`: a string do Neon.
    - `CORS_ORIGIN`: ainda não sabemos, ponha `https://temporario.exemplo` e troque no passo 4.
    - `OPENAI_API_KEY`: opcional.
+   - `GEMINI_API_KEY`: opcional. Ativa a sugestão de entrada ou saída com IA nas linhas ambíguas da importação. Sem a chave, a importação usa só as regras locais.
 3. `JWT_SECRET` o Render gera sozinho.
 4. Quando o deploy terminar, abra `https://SEU-SERVICO.onrender.com/health`. Deve mostrar `{"ok":true}`.
 

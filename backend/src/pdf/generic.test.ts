@@ -16,5 +16,9 @@ describe('parser genérico', () => {
   it('fatura de cartão: compra é saída e pagamento é transferência', () => {
     expect(pick('Fatura Cartão Vencimento 10/10/2025\n12 SET LOJA ABC 99,90\n15 SET PAGAMENTO EFETUADO -500,00').map(x => x[0])).toEqual(['EXPENSE', 'TRANSFER']);
   });
+  it('reconhece benefício, cashback e débito automático pela descrição', () => {
+    expect(pick('10/09/2025 BENEFICIO INSS 1.500,00\n11/09/2025 CASHBACK CARTAO 25,00\n12/09/2025 DEBITO AUTOMATICO ENERGIA 180,00\n13/09/2025 MENSALIDADE ACADEMIA 99,00').map(x => x[0]))
+      .toEqual(['INCOME', 'INCOME', 'EXPENSE', 'EXPENSE']);
+  });
   it('ignora nome do banco na descrição', () => { expect(run('16/09/2025 PIX RECEBIDO NU PAGAMENTOS SA 30,00').txs[0].type).toBe('INCOME'); });
 });

@@ -17,3 +17,6 @@ body { @apply text-slate-300 antialiased; font-family: Figtree, system-ui, sans-
 .fade { animation: show .25s ease both; }
 .rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
+select:disabled, input:disabled { opacity: .55; }

@@ -20,8 +20,8 @@ const BANKWORDS = /nu pagamentos|pagamentos s\.?a\.?|institui[cç][aã]o de paga
 const OWN = /mesma titularidade|própria conta|entre (suas )?contas|transfer[eê]ncia interna/i;
 const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i;
 const REFUND = /^(estorno|reembolso|devolu[cç][aã]o)/i;
-const IN_KW = /\b(recebid[oa]s?|cr[eé]dito em conta|dep[oó]sito|sal[aá]rio|rendimentos?|resgate|reembolso|estorno)\b/i;
-const OUT_KW = /\b(enviad[oa]s?|pagamento|pgto|compra|d[eé]bito|saque|tarifa|boleto|fatura|pix (para|enviado)|transfer[eê]ncia (para|enviada))\b/i;
+const IN_KW = /\b(recebid[oa]s?|cr[eé]dito( em conta| de sal[aá]rio)?|dep[oó]sito|sal[aá]rio|proventos?|benef[ií]cio|rendimentos?|resgate|reembolso|estorno|cashback|restitui[cç][aã]o|dividendos?|juros recebidos|pix (de|recebido)|transfer[eê]ncia recebida|ted recebida|doc recebido)\b/i;
+const OUT_KW = /\b(enviad[oa]s?|pagamento|pgto|compra|d[eé]bito( autom[aá]tico| em conta)?|saque|tarifa|boleto|fatura|mensalidade|anuidade|recarga|iof|pix (para|enviado)|transfer[eê]ncia (para|enviada)|ted enviada|doc enviado)\b/i;
 const IN_H = new RegExp('^(?:total (?:de |dos )?)?(?:entradas|cr[eé]ditos|receitas)(?:\\s*[:\\-]?\\s*[-+]?\\s*(?:R\\$)?\\s*' + NUM + ')?$', 'i');
 const OUT_H = new RegExp('^(?:total (?:de |dos )?)?(?:sa[ií]das|d[eé]bitos|despesas)(?:\\s*[:\\-]?\\s*[-+−–]?\\s*(?:R\\$)?\\s*' + NUM + ')?$', 'i');
 

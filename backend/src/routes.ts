@@ -2,6 +2,7 @@ import { Router } from 'express'; import multer from 'multer'; import crypto fro
 import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { suggest, keyOf, Necessity } from './categorize';
 import { confidenceOf } from './pdf/confidence';
 import { diffFields, revertData, Snapshot } from './history'; import { applyLearned, shouldLearn, Dir } from './learn';
+import { classifyDirections, directionAiEnabled } from './directionAi';
 export const api = Router();
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
@@ -34,16 +35,27 @@ async function applyChange(userId: string, cur: any, b: Change) { // só despesa
   return up; }
 api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
   const files = (req.files as Express.Multer.File[]) ?? []; const results = [];
-  const dirPrefs = new Map((await prisma.directionPref.findMany({ where: { userId: uid(req) } })).map((p: { key: string; type: string }) => [p.key, p.type as Dir]));
-  const prefs = new Map((await prisma.preference.findMany({ where: { userId: uid(req) } })).map(p => [p.key, { category: p.category, necessity: p.necessity as Necessity | null }]));
+  const dirPrefs = new Map<string, Dir>((await prisma.directionPref.findMany({ where: { userId: uid(req) } })).map((p: { key: string; type: string }) => [p.key, p.type as Dir]));
+  const prefs = new Map<string, { category: string | null; necessity: Necessity | null }>((await prisma.preference.findMany({ where: { userId: uid(req) } })).map((p: any) => [p.key, { category: p.category, necessity: p.necessity as Necessity | null }]));
   for (const f of files) { // nada vai ao dashboard: tudo entra como "em revisão" até o usuário confirmar
     let logError = true;
     try {
       const fileHash = crypto.createHash('sha256').update(f.buffer).digest('hex');
       if (await prisma.statement.findFirst({ where: { userId: uid(req), fileHash } })) { logError = false; throw new Error('Este arquivo já foi importado'); }
       const { bank, pages, txs, warnings } = await parsePdf(f.buffer); const seen = new Map<string, number>();
-      const rows = txs.map(t => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
-        const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); const rd = applyLearned({ type: t.type, uncertain: !!t.uncertain, reason: t.reason }, dirPrefs.get(keyOf(t.description)));
+      const learned = txs.map(t => applyLearned({ type: t.type, uncertain: !!t.uncertain, reason: t.reason }, dirPrefs.get(keyOf(t.description))));
+      // IA só onde falta evidência forte. Sem chave ou com falha, o mapa volta vazio
+      // e vale a regra local com revisão manual, sem travar a importação.
+      const aiDirs = await classifyDirections(txs.flatMap((t, i) => {
+        const rd = learned[i];
+        return (rd.uncertain || rd.directionReason === 'palavra-chave') && (rd.type === 'INCOME' || rd.type === 'EXPENSE')
+          ? [{ key: keyOf(t.description), description: t.description, guess: rd.type }] : [];
+      }));
+      let aiApplied = 0;
+      const rows = txs.map((t, i) => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
+        const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
+        const ai = aiDirs.get(keyOf(t.description));
+        const rd = ai ? (aiApplied++, { type: ai, uncertain: false, confidence: 'MEDIUM' as const, directionReason: 'IA' }) : learned[i];
         const s = suggest(t.description, rd.type, prefs);
         return { userId: uid(req), bank, date: t.date, description: t.description, amountCents: t.amountCents, type: rd.type, category: s.category, necessity: s.necessity,
           status: (s.source === 'user' || s.source === 'rule') && !rd.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: rd.uncertain, confidence: rd.confidence, directionReason: rd.directionReason, confirmed: false,
@@ -52,7 +64,7 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
         const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
         const r = await tx.transaction.createMany({ data: rows.map(r => ({ ...r, statementId: s.id })), skipDuplicates: true });
         return tx.statement.update({ where: { id: s.id }, data: { txCount: r.count, duplicates: rows.length - r.count } }); });
-      results.push({ file: f.originalname, ok: true, statementId: st.id, imported: st.txCount, duplicatesSkipped: st.duplicates, warnings });
+      results.push({ file: f.originalname, ok: true, statementId: st.id, imported: st.txCount, duplicatesSkipped: st.duplicates, warnings, aiDirection: aiApplied, aiEnabled: directionAiEnabled() });
     } catch (e: any) {
       if (logError) await prisma.statement.create({ data: { userId: uid(req), fileName: f.originalname, status: 'ERROR', error: e.message } });
       results.push({ file: f.originalname, ok: false, error: e.message }); } }

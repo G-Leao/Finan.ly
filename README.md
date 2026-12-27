@@ -203,6 +203,8 @@ Backend (`backend/.env`, a partir de `backend/.env.example`):
 | `PORT` | Porta da API (padrão `3333`) |
 | `OPENAI_API_KEY` | Opcional: ativa análise, chat e classificação por IA |
 | `OPENAI_MODEL` | Opcional: modelo usado (padrão `gpt-4o-mini`) |
+| `GEMINI_API_KEY` | Opcional: ativa a sugestão de entrada ou saída com IA nas linhas ambíguas da importação. Sem a chave, valem as regras locais e a revisão manual |
+| `GEMINI_MODEL` | Opcional: modelo usado na direção com IA (padrão `gemini-3.5-flash-lite`) |
 | `TRUST_PROXY` | `1` quando o backend roda atrás de proxy (ex.: Render) |
 
 Frontend (só em produção, ex.: Vercel):
