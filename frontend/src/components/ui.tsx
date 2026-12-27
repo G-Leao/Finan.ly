@@ -36,10 +36,15 @@ export const Skeleton = ({ className = '' }: { className?: string }) => <div cla
 
 export const Logo = () => (
   <div className="flex items-center gap-2.5">
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden>
-      <defs><linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#3b82f6" /><stop offset="1" stopColor="#22d3ee" /></linearGradient></defs>
-      <rect width="32" height="32" rx="9" fill="url(#lg)" />
-      <rect x="7" y="17" width="4.5" height="8" rx="1.5" fill="#050b1a" /><rect x="13.75" y="12" width="4.5" height="13" rx="1.5" fill="#050b1a" /><rect x="20.5" y="7" width="4.5" height="18" rx="1.5" fill="#050b1a" />
+    <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden>
+      <defs><linearGradient id="finanly-logo" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#3b82f6" /><stop offset="1" stopColor="#22d3ee" /></linearGradient></defs>
+      <rect width="64" height="64" rx="14" fill="#050b1a" />
+      <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="rgba(255,255,255,.12)" />
+      <g fill="url(#finanly-logo)">
+        <path d="M12 49V18a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v4.5a3 3 0 0 1-3 3H20v4h6a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-6v9.5a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3Z" />
+        <rect x="32" y="28" width="8" height="24" rx="2.5" />
+        <rect x="44" y="13" width="8" height="39" rx="2.5" />
+      </g>
     </svg>
     <span className="display text-xl font-extrabold text-white">Finanly</span>
   </div>
