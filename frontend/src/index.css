@@ -16,6 +16,15 @@ body { @apply text-slate-300 antialiased; font-family: Figtree, system-ui, sans-
 @keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
 .fade { animation: show .25s ease both; }
 .rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+/* Login vivo: a marca flutua, as barras do gráfico respiram e a linha se desenha. */
+@keyframes logoFloat { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+@keyframes logoBar { 0%, 100% { transform: scaleY(1) } 50% { transform: scaleY(.86) } }
+@keyframes drawLine { from { stroke-dashoffset: 320 } to { stroke-dashoffset: 0 } }
+@keyframes glowPulse { 0%, 100% { opacity: .45; transform: scale(1) } 50% { opacity: .8; transform: scale(1.12) } }
+.logo-float { animation: logoFloat 4.5s ease-in-out infinite; }
+.logo-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: logoBar 2.6s ease-in-out infinite; }
+.login-line { stroke-dasharray: 320; animation: drawLine 2.4s ease-out both; }
+.login-glow { animation: glowPulse 4.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
 button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
