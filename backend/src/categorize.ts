@@ -11,6 +11,8 @@ export const norm = (d: string) => d.toLowerCase().replace(/[\d./*\-_]+/g, ' ').
 export const keyOf = (d: string) => norm(d).slice(0, 30);
 export function suggest(desc: string, type: string, prefs: Map<string, { category: string | null; necessity: Necessity | null }>): Suggestion {
   if (type === 'TRANSFER') return { category: 'Transferências', necessity: null, source: 'rule' };
+  if (type === 'REFUND') return { category: 'Estornos', necessity: null, source: 'rule' };
+  if (type === 'EXPENSE' && /\b(estorno|reembolso|devolu[cç][aã]o|chargeback)\b/i.test(desc)) return { category: 'Estornos', necessity: N, source: 'rule' };
   const nd = norm(desc); // regra do usuário: igualdade ou trecho contido (a mais específica vence)
   const p = prefs.get(keyOf(desc)) ?? [...prefs].filter(([k]) => k.length >= 3 && nd.includes(k)).sort((a, b) => b[0].length - a[0].length)[0]?.[1]; if (p) return { category: p.category, necessity: type === 'EXPENSE' ? p.necessity : null, source: 'user' };
   const r = RULES.find(([re]) => re.test(desc)); if (!r) return { category: 'Outros', necessity: type === 'EXPENSE' ? N : null, source: 'auto' }; // desconhecido: palpite marcado como "estimado", o usuário muda quando quiser

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'; import { Search, ArrowDownLeft, ArrowUpRight, Repeat2, Pencil, Sparkles, Loader2, Undo2, ChevronLeft, ChevronRight } from 'lucide-react'; import { api, brl, token, API } from '../api'; import { Skeleton, toast } from '../components/ui';
-const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
+const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Estornos', 'Outros'];
 const TYPES = [['', 'Todos'], ['INCOME', 'Receitas'], ['EXPENSE', 'Despesas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 const FIELD: Record<string, string> = { description: 'Descrição', date: 'Data', amountCents: 'Valor', type: 'Tipo', category: 'Categoria', necessity: 'Classificação' };
 const VAL: Record<string, string> = { INCOME: 'Receita', EXPENSE: 'Despesa', TRANSFER: 'Transferência', REFUND: 'Estorno', ESSENTIAL: 'Essencial', NON_ESSENTIAL: 'Não essencial' };

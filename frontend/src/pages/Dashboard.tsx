@@ -26,7 +26,7 @@ export default function Dashboard({ goImport }: { goImport: () => void }) {
   if (all.empty) return (
     <div className="rise mx-auto mt-12 max-w-md text-center"><div className="relative mx-auto mb-7 grid h-20 w-20 place-items-center"><span className="absolute inset-0 animate-ping rounded-full bg-cyan-400/10" />
       <span className="relative grid h-20 w-20 place-items-center rounded-full border border-cyan-400/30 bg-navy-900"><Upload className="text-cyan-400" /></span></div>
-      <h2 className="display text-2xl font-bold text-white">Comece pelo seu extrato</h2><p className="mt-2 text-slate-400">Envie os PDFs do Nubank e veja em segundos para onde seu dinheiro vai.</p>
+      <h2 className="display text-2xl font-bold text-white">Comece pelo seu extrato</h2><p className="mt-2 text-slate-400">Importe o extrato em PDF do seu banco, confira a leitura na revisão e veja em segundos para onde seu dinheiro vai.</p>
       <button className="btn mt-7" onClick={goImport}>Importar extrato</button></div>);
 
   const months = Object.entries(all.byMonth).sort().map(([m, v]: any) => ({ m: mlabel(m), key: m, Receitas: v.income / 100, Despesas: v.expense / 100 }));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'; import { ArrowLeft, AlertTriangle, CheckCircle2, Circle, Loader2 } from 'lucide-react'; import { api, brl } from '../api'; import { Skeleton, toast } from '../components/ui';
-const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Outros'];
+const CATS = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Educação', 'Lazer', 'Compras', 'Assinaturas', 'Investimentos', 'Transferências', 'Salário', 'Estornos', 'Outros'];
 const TYPES = [['INCOME', 'Receita'], ['EXPENSE', 'Despesa'], ['TRANSFER', 'Transferência'], ['REFUND', 'Estorno']];
 const FILTERS = [['all', 'Todas'], ['pending', 'Pendentes'], ['doubt', 'A verificar'], ['EXPENSE', 'Despesas'], ['INCOME', 'Receitas'], ['TRANSFER', 'Transferências'], ['REFUND', 'Estornos']];
 const resolved = (t: any) => t.type !== 'EXPENSE' || !!t.necessity; // direção incerta não bloqueia: aparece como "Conferir"
