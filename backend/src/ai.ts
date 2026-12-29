@@ -1,14 +1,18 @@
 import { prisma } from './db';
 import { aggregateSummary } from './summary';
 import { parseReport } from './aiReport';
+import { isTimeout, providerError, timeoutError } from './aiProvider';
 const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
 export interface Range { from?: Date; to?: Date }
 async function openai(body: object) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw Object.assign(new Error('IA não configurada no servidor: defina GEMINI_API_KEY ou OPENAI_API_KEY'), { status: 503 });
-  const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: MODEL, temperature: 0.2, ...body }) });
-  if (!r.ok) throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
+  let r: Response;
+  try {
+    r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: MODEL, temperature: 0.2, ...body }) });
+  } catch (e) { throw isTimeout(e) ? timeoutError() : providerError(502); }
+  if (!r.ok) throw providerError(r.status);
   return r.json() as Promise<any>;
 }
 // Gemini é o provedor que já uso na direção dos extratos. Com a chave dele
@@ -28,25 +32,34 @@ async function gemini(system: string, user: string, json: boolean): Promise<stri
         generationConfig: { temperature: 0.2, ...(json ? { responseMimeType: 'application/json' } : {}) },
       }),
     });
-  } catch {
-    throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
+  } catch (e) {
+    throw isTimeout(e) ? timeoutError() : providerError(502);
   }
-  if (!r.ok) throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
+  if (!r.ok) throw providerError(r.status);
   const data: any = await r.json().catch(() => null);
   const text = data?.candidates?.[0]?.content?.parts?.map((part: any) => part?.text ?? '').join('') ?? '';
   if (!text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
   return text;
 }
-// Texto da IA pelo provedor configurado: OpenAI quando há chave dela, senão Gemini.
+// Texto da IA pelo provedor configurado: Gemini primeiro, que é a chave que
+// eu uso, e OpenAI como reserva. Se um provedor falhar e o outro estiver
+// configurado, tento o outro antes de desistir.
 async function aiText(system: string, user: string, json = false): Promise<string> {
-  if (process.env.OPENAI_API_KEY) {
+  const attempts: (() => Promise<string>)[] = [];
+  if (process.env.GEMINI_API_KEY) attempts.push(() => gemini(system, user, json));
+  if (process.env.OPENAI_API_KEY) attempts.push(async () => {
     const res = await openai({ ...(json ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
     const text = res?.choices?.[0]?.message?.content;
     if (typeof text !== 'string' || !text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
     return text;
+  });
+  if (!attempts.length) throw Object.assign(new Error('IA não configurada no servidor: defina GEMINI_API_KEY ou OPENAI_API_KEY'), { status: 503 });
+  let last: any;
+  for (const attempt of attempts) {
+    try { return await attempt(); } catch (e) { last = e; }
   }
-  return gemini(system, user, json);
+  throw last;
 }
 const R = (c: number) => Math.round(c) / 100;
 const load = (userId: string, r: Range) => prisma.transaction.findMany({ // sempre filtrado por usuário; transferências ficam fora
@@ -102,11 +115,10 @@ async function runTool(userId: string, name: string, a: any) {
   if (name === 'list_recurring') return recurring(userId, r); if (name === 'simulate_reduction') return simulate(userId, String(a.category), Number(a.percent) || 0, r);
   return { erro: 'ferramenta desconhecida' };
 }
-export async function chat(userId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[]) {
-  if (!process.env.OPENAI_API_KEY) {
-    // Sem OpenAI, o Gemini responde a partir do contexto resumido que o
-    // backend calcula: totais, maiores despesas e recorrentes. Nenhum número
-    // vem da cabeça do modelo.
+async function geminiChat(userId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[]) {
+    // O Gemini responde a partir do contexto resumido que o backend calcula:
+    // totais, maiores despesas e recorrentes. Nenhum número vem da cabeça
+    // do modelo.
     const r: Range = {};
     const context = { hoje: new Date().toISOString().slice(0, 10), resumo: await summary(userId, r),
       maioresDespesas: await topExpenses(userId, r, 10), recorrentes: await recurring(userId, r) };
@@ -114,7 +126,10 @@ export async function chat(userId: string, message: string, history: { role: 'us
     return aiText(
       `${RULES} Hoje é ${context.hoje}. Responda usando somente os dados fornecidos em JSON. Se a pergunta pedir um período ou um cálculo que os dados não cobrem, diga isso em vez de estimar.`,
       `Dados: ${JSON.stringify(context)}${transcript ? `\n\nConversa até aqui:\n${transcript}` : ''}\n\nPergunta: ${message}`);
-  }
+}
+export async function chat(userId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[]) {
+  if (!process.env.OPENAI_API_KEY) return geminiChat(userId, message, history);
+  try {
   const msgs: any[] = [{ role: 'system', content: `${RULES} Hoje é ${new Date().toISOString().slice(0, 10)}. Para QUALQUER número, consulte as ferramentas; se os dados não existirem, diga isso. Interprete "últimos N meses" como datas from/to.` },
     ...history.slice(-10), { role: 'user', content: message }];
   for (let i = 0; i < 5; i++) {
@@ -123,6 +138,12 @@ export async function chat(userId: string, message: string, history: { role: 'us
     for (const c of m.tool_calls) { let out: any; try { out = await runTool(userId, c.function.name, JSON.parse(c.function.arguments || '{}')); } catch { out = { erro: 'falha ao consultar' }; }
       msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) }); } }
   return 'Não consegui concluir a consulta. Tente reformular a pergunta.';
+  } catch (e) {
+    // OpenAI fora do ar ou sem crédito não pode calar o chat se o Gemini
+    // estiver configurado.
+    if (process.env.GEMINI_API_KEY) return geminiChat(userId, message, history);
+    throw e;
+  }
 }
 export const CATEGORIES = ['Alimentação','Transporte','Moradia','Saúde','Educação','Lazer','Compras','Assinaturas','Investimentos','Transferências','Salário','Outros'];
 export async function categorizePending(userId: string) { // envia só id + descrição; a IA nunca toca em valores ou datas
