@@ -1,0 +1,47 @@
+import { test, expect } from '@playwright/test';
+
+const resumo = {
+  empty: false, income: 500000, expense: 150000, net: 350000, savingsRate: 0.7,
+  byCat: { Moradia: 100000 }, byMonth: {},
+  nec: { essential: 120000, nonEssential: 30000, unclassified: 0 },
+};
+
+async function entrar(page: any) {
+  await page.route('**/auth/login', (route: any) => route.fulfill({ json: { token: 'token-de-teste' } }));
+  await page.route('**/api/summary**', (route: any) => route.fulfill({ json: resumo }));
+  await page.route('**/api/insights', (route: any) => route.fulfill({ json: { top: [], recurring: [] } }));
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill('demo@exemplo.dev');
+  await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+}
+
+test('análise da IA aceita seções fora do formato sem quebrar a tela', async ({ page }) => {
+  await page.route('**/api/ai/analysis', route => route.fulfill({
+    json: {
+      report: {
+        resumo_financeiro: 'Você guardou parte do que entrou.',
+        principais_despesas: [{ titulo: 'Moradia', descricao: 'Maior gasto do período.' }],
+        pontos_atencao: [[{ texto: 'Assinaturas subiram.' }]],
+        recomendacoes_praticas: [null, '', { texto: 'Revise assinaturas.' }],
+      },
+    },
+  }));
+  await entrar(page);
+  await page.getByRole('button', { name: 'Análise', exact: true }).click();
+  await page.getByRole('button', { name: 'Gerar análise' }).click();
+  await expect(page.getByText('Você guardou parte do que entrou.')).toBeVisible();
+  await expect(page.getByText(/Moradia/)).toBeVisible();
+  await expect(page.getByText(/Assinaturas subiram/)).toBeVisible();
+  await expect(page.getByText('Algo quebrou nesta tela')).toHaveCount(0);
+});
+
+test('análise vazia da IA mostra aviso claro e mantém a navegação', async ({ page }) => {
+  await page.route('**/api/ai/analysis', route => route.fulfill({ json: { report: { resumo_financeiro: [] } } }));
+  await entrar(page);
+  await page.getByRole('button', { name: 'Análise', exact: true }).click();
+  await page.getByRole('button', { name: 'Gerar análise' }).click();
+  await expect(page.getByRole('alert')).toContainText('resposta vazia');
+  await expect(page.getByRole('button', { name: 'Chat', exact: true })).toBeVisible();
+});

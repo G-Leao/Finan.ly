@@ -3,13 +3,19 @@ const S: [string, string, typeof Brain, string][] = [['resumo_financeiro', 'Resu
   ['pontos_positivos', 'Pontos positivos', ThumbsUp, 'text-emerald-400'], ['pontos_atencao', 'Pontos de atenção', AlertTriangle, 'text-amber-400'], ['oportunidades_economia', 'Oportunidades de economia', PiggyBank, 'text-cyan-400'], ['recomendacoes_praticas', 'Recomendações práticas', Lightbulb, 'text-blue-400']];
 // A IA pode devolver uma seção como texto solto ou itens como objeto.
 // Normalizar aqui evita que um formato inesperado derrube a tela inteira.
-const lines = (v: any): string[] => (Array.isArray(v)
-  ? v.map((x: any) => (typeof x === 'string' ? x : x && typeof x === 'object' ? Object.values(x).filter((y: any) => typeof y === 'string').join(' · ') : String(x ?? '')))
-  : typeof v === 'string' ? [v] : []).map(x => x.trim()).filter(Boolean);
+const itemText = (x: any): string => {
+  if (typeof x === 'string') return x.trim();
+  if (typeof x === 'number' || typeof x === 'boolean') return String(x);
+  if (Array.isArray(x)) return x.map(itemText).filter(Boolean).join(' · ');
+  if (x && typeof x === 'object') return Object.values(x).map(itemText).filter(Boolean).join(' · ');
+  return '';
+};
+const lines = (v: any): string[] => (Array.isArray(v) ? v.map(itemText) : [itemText(v)]).map(x => x.trim()).filter(Boolean);
+const hasReportText = (report: any) => !!report && typeof report === 'object' && S.some(([k]) => lines(report[k]).length > 0);
 const iso = (d: Date) => d.toISOString().slice(0, 10); const back = (m: number) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - m, 1); return iso(d); };
 export default function Analysis() {
   const [r, setR] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [rg, setRg] = useState({ from: '', to: '' });
-  async function run() { setBusy(true); setErr(''); try { setR((await api('/api/ai/analysis', { method: 'POST', body: JSON.stringify({ from: rg.from || undefined, to: rg.to || undefined }) })).report); } catch (e: any) { setErr(e?.message ?? 'Não consegui gerar a análise. Tente de novo.'); } finally { setBusy(false); } }
+  async function run() { setBusy(true); setErr(''); try { const report = (await api('/api/ai/analysis', { method: 'POST', body: JSON.stringify({ from: rg.from || undefined, to: rg.to || undefined }) }))?.report; if (!hasReportText(report)) { setR(null); setErr('A IA devolveu uma resposta vazia. Tente gerar a análise de novo.'); return; } setR(report); } catch (e: any) { setErr(e?.message ?? 'Não consegui gerar a análise. Tente de novo.'); } finally { setBusy(false); } }
   const Preset = ({ l, f }: { l: string; f: string }) => <button onClick={() => setRg({ from: f, to: '' })} className={`rounded-full border px-3 py-1 text-xs transition-colors ${rg.from === f ? 'border-cyan-400 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>{l}</button>;
   return (
     <div className="space-y-5"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Análise inteligente</h1><p className="mt-1 text-sm text-slate-400">Um diagnóstico baseado apenas nos seus dados já validados.</p></header>

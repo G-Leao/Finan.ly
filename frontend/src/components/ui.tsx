@@ -71,17 +71,23 @@ export const Logo = () => (
 );
 
 // Se uma tela quebrar na renderização, mostro um aviso recuperável em vez de
-// deixar o app inteiro em branco. A navegação continua de pé.
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
+// deixar o app inteiro em branco. A navegação continua de pé, o erro aparece
+// para a causa não ficar escondida e dá para tentar a tela de novo no lugar.
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error) { console.error('Tela quebrou na renderização', error); }
   render() {
-    if (!this.state.failed) return this.props.children;
+    if (!this.state.error) return this.props.children;
     return (
       <div className="card space-y-3" role="alert">
         <h2 className="display text-lg font-semibold text-white">Algo quebrou nesta tela</h2>
-        <p className="text-sm text-slate-400">Seus dados continuam intactos. Recarregue a página para tentar de novo.</p>
-        <button className="btn" onClick={() => location.reload()}>Recarregar</button>
+        <p className="text-sm text-slate-400">Seus dados continuam intactos. Tente abrir a tela de novo ou recarregue a página.</p>
+        <p className="break-words rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300">{this.state.error.message || 'Erro inesperado de renderização.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn" onClick={() => this.setState({ error: null })}>Tentar de novo</button>
+          <button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition-colors hover:text-white" onClick={() => location.reload()}>Recarregar página</button>
+        </div>
       </div>
     );
   }

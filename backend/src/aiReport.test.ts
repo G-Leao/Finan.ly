@@ -26,6 +26,19 @@ describe('normalizeReport', () => {
     expect(Object.keys(r)).toHaveLength(7);
   });
 
+  it('aceita relatório embrulhado e chaves fora do formato pedido', () => {
+    const r = normalizeReport({ relatorio: { resumoFinanceiro: 'Saldo positivo.', topExpenses: ['Moradia'], 'pontos-de-atenção': 'Lazer subiu.', recommendations: [{ title: 'Reserva', text: 'Guarde 10% ao mês.' }] } });
+    expect(r.resumo_financeiro).toEqual(['Saldo positivo.']);
+    expect(r.principais_despesas).toEqual(['Moradia']);
+    expect(r.pontos_atencao).toEqual(['Lazer subiu.']);
+    expect(r.recomendacoes_praticas).toEqual(['Reserva: Guarde 10% ao mês.']);
+  });
+
+  it('preserva texto útil quando todas as chaves são desconhecidas', () => {
+    const r = normalizeReport({ diagnostico: ['Você guardou metade do que entrou.'], observacao: 'Assinaturas merecem revisão.' });
+    expect(r.resumo_financeiro).toEqual(['Você guardou metade do que entrou.', 'Assinaturas merecem revisão.']);
+  });
+
   it('resposta que não é objeto vira relatório vazio', () => {
     expect(normalizeReport('texto solto').resumo_financeiro).toEqual([]);
     expect(normalizeReport(null).resumo_financeiro).toEqual([]);
@@ -37,6 +50,15 @@ describe('parseReport', () => {
     const r = parseReport(JSON.stringify({ resumo_financeiro: 'Tudo certo.', pontos_positivos: ['Sem dívidas.'] }));
     expect(r.resumo_financeiro).toEqual(['Tudo certo.']);
     expect(r.pontos_positivos).toEqual(['Sem dívidas.']);
+  });
+
+  it('aceita JSON dentro de bloco de código e texto ao redor', () => {
+    const r = parseReport('Segue a análise:\n```json\n{"summary":"Tudo certo."}\n```');
+    expect(r.resumo_financeiro).toEqual(['Tudo certo.']);
+  });
+
+  it('relatório sem nenhuma frase vira erro amigável, não tela vazia', () => {
+    expect(() => parseReport('{"resumo_financeiro":[],"pontos_positivos":null}')).toThrow('resposta vazia');
   });
 
   it('JSON inválido vira erro amigável, não quebra o servidor', () => {
