@@ -2,9 +2,12 @@ export type Necessity = 'ESSENTIAL' | 'NON_ESSENTIAL';
 export interface Suggestion { category: string | null; necessity: Necessity | null; source: 'user' | 'rule' | 'auto' | null }
 const E: Necessity = 'ESSENTIAL', N: Necessity = 'NON_ESSENTIAL';
 const RULES: [RegExp, string, Necessity | null][] = [ // sugestões, nunca decisões: o usuário revisa tudo antes de confirmar
+  // Compras vem antes de Alimentação: a regra específica de Mercado Livre
+  // precisa vencer a regra genérica de mercado.
+  [/amazon|shopee|mercado ?livre|shein|magalu|americanas/i, 'Compras', N],
   [/supermerc|mercado|padaria|hortifruti|a[cç]ougue/i, 'Alimentação', E], [/ifood|rappi|restaurante|lanchonete|pizzaria|burger|sorvete/i, 'Alimentação', N],
   [/uber|99 ?pop|99app|posto|combust|estacionamento|[oô]nibus|metr[oô]|bilhete/i, 'Transporte', E], [/netflix|spotify|prime video|disney|hbo|youtube|assinatura/i, 'Assinaturas', N],
-  [/steam|playstation|xbox|nintendo|cinema|ingresso/i, 'Lazer', N], [/amazon|shopee|mercado ?livre|shein|magalu|americanas/i, 'Compras', N],
+  [/steam|playstation|xbox|nintendo|cinema|ingresso/i, 'Lazer', N],
   [/farm[aá]cia|drogaria|droga ?raia|hospital|cl[ií]nica|laborat/i, 'Saúde', E], [/aluguel|condom[ií]nio|energia|copel|sanepar|[aá]gua|internet/i, 'Moradia', E],
   [/escola|curso|faculdade|unicesumar|udemy|alura/i, 'Educação', E], [/cdb|tesouro|investimento|rdb/i, 'Investimentos', null], [/sal[aá]rio|folha pagamento/i, 'Salário', null]];
 export const norm = (d: string) => d.toLowerCase().replace(/[\d./*\-_]+/g, ' ').replace(/\s+/g, ' ').trim();
