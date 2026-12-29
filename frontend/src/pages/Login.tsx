@@ -1,5 +1,5 @@
 import { useEffect, useState, FormEvent } from 'react';
-import { Eye, EyeOff, FileText, Brain, ShieldCheck, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, FileText, Brain, ShieldCheck, Loader2, Play } from 'lucide-react';
 import { api, token } from '../api';
 import { Logo, LogoMark } from '../components/ui';
 
@@ -52,6 +52,13 @@ export default function Login({ onDone }: { onDone: () => void }) {
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   }
   const switchTo = (m: 'login' | 'register') => { setMode(m); setErr(''); };
+  async function demo() {
+    setBusy(true); setErr('');
+    try {
+      const r = await api<{ token: string }>('/auth/demo', { method: 'POST' });
+      token.set(r.token); onDone();
+    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  }
   const noAccount = mode === 'login' && /incorretos/.test(err);
   const hasAccount = mode === 'register' && /já tem conta/.test(err);
 
@@ -95,6 +102,8 @@ export default function Login({ onDone }: { onDone: () => void }) {
             </div>
           )}
           <button className="btn w-full" disabled={busy}>{busy && <Loader2 size={16} className="animate-spin" />}{mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
+          <button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/30 px-4 py-2.5 text-sm font-semibold text-cyan-300 transition-colors hover:bg-cyan-400/10 disabled:opacity-50" disabled={busy} onClick={demo}><Play size={16} />Ver demonstração</button>
+          <p className="text-center text-xs text-slate-500">Conta demo com dados fictícios, isolada dos dados reais.</p>
           {slow && <p className="text-center text-xs text-slate-400">Acordando o servidor, pode levar até 1 minuto na primeira vez…</p>}
           <button type="button" className="w-full text-sm text-slate-400 transition-colors hover:text-cyan-400" onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta'}</button>
         </form>

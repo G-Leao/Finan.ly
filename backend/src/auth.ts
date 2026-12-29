@@ -3,10 +3,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from './db';
+import { resetDemoUser } from './demo';
 
 const secret = process.env.JWT_SECRET ?? '';
 if (secret.length < 32) throw new Error('JWT_SECRET ausente ou curto (mín. 32 caracteres)');
-const sign = (id: string) => jwt.sign({ sub: id }, secret, { expiresIn: '12h', algorithm: 'HS256' });
+const sign = (id: string, demo = false) => jwt.sign({ sub: id, demo }, secret, { expiresIn: demo ? '2h' : '12h', algorithm: 'HS256' });
 const DUMMY = bcrypt.hashSync('dummy-password', 12); // iguala o tempo de resposta quando o e-mail não existe
 
 export const router = Router();
@@ -43,10 +44,19 @@ router.post('/login', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.post('/demo', async (_req, res, next) => {
+  try {
+    if (process.env.DEMO_ENABLED !== '1') return res.status(404).json({ error: 'Demonstração indisponível.' });
+    res.json({ token: sign(await resetDemoUser(), true) });
+  } catch (e) { next(e); }
+});
+
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
     const t = (req.headers.authorization ?? '').replace('Bearer ', '');
-    (req as any).userId = (jwt.verify(t, secret, { algorithms: ['HS256'] }) as any).sub;
+    const claims = jwt.verify(t, secret, { algorithms: ['HS256'] }) as any;
+    (req as any).userId = claims.sub;
+    (req as any).demo = claims.demo === true;
     next();
   } catch { res.status(401).json({ error: 'Não autenticado' }); }
 }
