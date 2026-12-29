@@ -56,11 +56,7 @@ describe('suggest, regras padrão em tabela', () => {
   it('estorno como saída continua em Estornos e não essencial', () => {
     expect(suggest('Reembolso de venda', 'EXPENSE', semPrefs)).toEqual({ category: 'Estornos', necessity: 'NON_ESSENTIAL', source: 'rule' });
   });
-  // Falha conhecida, documentada sem corrigir o comportamento nesta tarefa:
-  // a regra de mercado casa antes da regra de compras, então Mercado Livre
-  // cai em Alimentação essencial. Quando a ordem for corrigida, este teste
-  // passa a falhar e o marcador fails deve sair.
-  it.fails('Mercado Livre deveria ser Compras e não essencial', () => {
+  it('Mercado Livre é Compras e não essencial', () => {
     expect(suggest('Mercado Livre compra', 'EXPENSE', semPrefs)).toEqual({ category: 'Compras', necessity: 'NON_ESSENTIAL', source: 'rule' });
   });
 });
