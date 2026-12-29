@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { router as auth, requireAuth } from './auth';
 import { api } from './routes';
 import { aiApi } from './aiRoutes';
+import { aiStatus } from './aiProvider';
 import { goalsApi } from './goals';
 import { rulesApi } from './rules';
 import { accountApi } from './account';
@@ -24,7 +25,8 @@ app.use(cors({ origin: origins.length ? origins : false }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_q, res) => {
-  res.json({ ok: true });
+  // Mostra se a IA está configurada neste serviço, sem expor chave nenhuma.
+  res.json({ ok: true, ai: aiStatus() });
 });
 
 app.use('/auth', limit(15 * 60e3, 20, 'Muitas tentativas. Aguarde alguns minutos.'), auth);
