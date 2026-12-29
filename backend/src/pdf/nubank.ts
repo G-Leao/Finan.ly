@@ -7,8 +7,8 @@ const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', '
 const AMT = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})';
 const toCents = (s: string) => parseInt(s.replace(/[.,]/g, ''), 10); // sem float: "1.234,56" -> 123456
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const OWN = /mesma titularidade|pr[óo]pria conta|entre (minhas |suas |nossas )?contas|contas pr[óo]prias|transfer[eê]ncia interna/i;
-const OWN_TITLE = /^(resgate|aplica[cç][aã]o)/i; // dinheiro indo/voltando dos seus investimentos não é receita nem despesa
+const OWN = /mesma titularidade|pr[óo]pria conta|conta pr[óo]pria|entre (minhas |suas |nossas )?contas|contas pr[óo]prias|transfer[eê]ncia interna/i;
+const INVEST_TITLE = /^(resgate|aplica[cç][aã]o)/i; // aplicação sai e resgate volta: os dois entram brutos nos totais
 const IN_KW = /recebid|cr[eé]dito|dep[oó]sito|sal[aá]rio|proventos|benef[ií]cio|rendimento|resgate|cashback|restitui[cç][aã]o|dividendos/i;
 const OUT_KW = /enviad|pagamento|compra|d[eé]bito|boleto|saque|tarifa|fatura|mensalidade|anuidade|recarga|aplica[cç][aã]o/i;
 const dateOf = (line: string): [Date, string] | null => {
@@ -49,7 +49,8 @@ export const nubank: BankParser = {
       if (!dir) { const i = IN_KW.test(title), o = OUT_KW.test(title); dir = i && !o ? 'IN' : o && !i ? 'OUT' : null; if (dir) reason = 'palavra-chave'; }
       const refund = refundKind(title);
       if (refund && (!dir || reason === 'palavra-chave')) { dir = refundDirection(refund); reason = 'palavra-chave'; }
-      const type: TxType = OWN.test(desc) || OWN_TITLE.test(title) ? 'TRANSFER' : refund ? refundType(refund, dir) : dir === 'IN' ? 'INCOME' : 'EXPENSE';
+      if (INVEST_TITLE.test(title) && reason !== 'sinal') { dir = /^resgate/i.test(title) ? 'IN' : 'OUT'; reason = 'palavra-chave'; }
+      const type: TxType = OWN.test(desc) ? 'TRANSFER' : refund ? refundType(refund, dir) : dir === 'IN' ? 'INCOME' : 'EXPENSE';
       if (dir === 'IN') inSum += cents; else if (dir === 'OUT') outSum += cents; else if (type !== 'TRANSFER') unknown++;
       txs.push({ date: cur, description: desc, amountCents: cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER', reason: reason || 'indefinido' });
     } });

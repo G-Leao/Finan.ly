@@ -9,6 +9,10 @@ describe('parser Nubank', () => {
     const r = run('03 FEV 2025\nSalário + 3.000,00\nNetflix - 55,90\nTransferência para mesma titularidade 500,00\nEstorno compra + 20,00');
     expect(r.txs.map(t => t.type)).toEqual(['INCOME', 'EXPENSE', 'TRANSFER', 'REFUND']);
   });
+  it('transferência para conta própria fica fora dos totais', () => {
+    expect(run('03 FEV 2025\nTransferência enviada - conta própria 120,00\nTransferência recebida - conta própria 120,00').txs.map(t => t.type))
+      .toEqual(['TRANSFER', 'TRANSFER']);
+  });
   it('separa estorno de compra de estorno de venda', () => {
     const r = run('03 FEV 2025\nEstorno de compra Loja ABC 99,90\nEstorno de venda Marketplace 150,00\nVenda estornada Cliente 80,00');
     expect(r.txs.map(t => t.type)).toEqual(['REFUND', 'EXPENSE', 'EXPENSE']);
@@ -32,8 +36,8 @@ describe('parser Nubank, layouts alternativos', () => {
 });
 describe('parser Nubank, formato real (descrição em várias linhas)', () => {
   it('lê o tipo na 1ª linha e ignora "NU PAGAMENTOS" do banco', () => {
-    const r = run('12 SET 2025 Total de entradas + 110,00\nTransferência Recebida Fulano de Tal - •••.123.456-•• -\nNU PAGAMENTOS S.A. - INSTITUIÇÃO DE PAGAMENTO (0260) Agência: 1 Conta:\n12345678-9\n100,00\nEstorno - Compra no débito Padaria 10,00\nTotal de saídas - 80,00\nCompra no débito Padaria 50,00\nResgate RDB 30,00');
-    expect(r.txs.map(t => [t.type, t.amountCents])).toEqual([['INCOME', 10000], ['REFUND', 1000], ['EXPENSE', 5000], ['TRANSFER', 3000]]);
+    const r = run('12 SET 2025 Total de entradas + 140,00\nTransferência Recebida Fulano de Tal - •••.123.456-•• -\nNU PAGAMENTOS S.A. - INSTITUIÇÃO DE PAGAMENTO (0260) Agência: 1 Conta:\n12345678-9\n100,00\nEstorno - Compra no débito Padaria 10,00\nResgate RDB 30,00\nTotal de saídas - 80,00\nCompra no débito Padaria 50,00\nAplicação RDB 30,00');
+    expect(r.txs.map(t => [t.type, t.amountCents])).toEqual([['INCOME', 10000], ['REFUND', 1000], ['INCOME', 3000], ['EXPENSE', 5000], ['EXPENSE', 3000]]);
     expect(r.warnings).toEqual([]);
   });
 });
