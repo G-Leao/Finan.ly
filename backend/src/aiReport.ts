@@ -38,20 +38,64 @@ function sectionLines(value: unknown): string[] {
   return single ? [single] : [];
 }
 
+const SECTION_ALIASES: Record<(typeof REPORT_SECTIONS)[number], string[]> = {
+  resumo_financeiro: ['resumo', 'resumoFinanceiro', 'financial_summary', 'financialSummary', 'summary', 'visao_geral', 'visão_geral'],
+  principais_despesas: ['principaisDespesas', 'maiores_despesas', 'maioresDespesas', 'top_expenses', 'topExpenses', 'main_expenses', 'mainExpenses', 'despesas'],
+  comportamentos_identificados: ['comportamentosIdentificados', 'comportamentos', 'behaviors', 'behaviour', 'behavior', 'habitos', 'hábitos', 'padroes', 'padrões'],
+  pontos_positivos: ['pontosPositivos', 'positivos', 'positive_points', 'positivePoints', 'strengths', 'pontos_fortes'],
+  pontos_atencao: ['pontosAtencao', 'pontos_de_atencao', 'pontosDeAtencao', 'pontos_de_atenção', 'atencao', 'atenção', 'attention_points', 'attentionPoints', 'warnings', 'alertas', 'riscos'],
+  oportunidades_economia: ['oportunidadesEconomia', 'oportunidades_de_economia', 'oportunidadesDeEconomia', 'economia', 'savings_opportunities', 'savingsOpportunities', 'opportunities'],
+  recomendacoes_praticas: ['recomendacoesPraticas', 'recomendacoes', 'recomendações', 'recommendations', 'practical_recommendations', 'practicalRecommendations', 'acoes', 'ações', 'next_steps'],
+};
+
+const plainKey = (key: string) => key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function unwrapReport(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  for (const key of ['report', 'relatorio', 'relatório', 'analysis', 'analise', 'análise', 'result', 'resultado', 'data']) {
+    const inner = obj[key];
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return unwrapReport(inner);
+  }
+  return obj;
+}
+
 export function normalizeReport(raw: unknown): Report {
-  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return Object.fromEntries(REPORT_SECTIONS.map(key => [key, sectionLines(source[key])])) as Report;
+  const source = unwrapReport(raw);
+  const byPlainKey = new Map(Object.entries(source).map(([key, value]) => [plainKey(key), value]));
+  const report = Object.fromEntries(REPORT_SECTIONS.map(key => {
+    const aliases = [key, ...SECTION_ALIASES[key]];
+    const value = aliases.map(alias => byPlainKey.get(plainKey(alias))).find(v => v !== undefined);
+    return [key, sectionLines(value)];
+  })) as Report;
+  // Se o modelo inventar nomes de seção, preservo o texto útil no resumo em
+  // vez de entregar uma tela vazia sem explicação.
+  if (REPORT_SECTIONS.every(key => report[key].length === 0)) {
+    const known = new Set(REPORT_SECTIONS.flatMap(key => [key, ...SECTION_ALIASES[key]]).map(plainKey));
+    report.resumo_financeiro = Object.entries(source)
+      .filter(([key]) => !known.has(plainKey(key)))
+      .flatMap(([, value]) => sectionLines(value));
+  }
+  return report;
 }
 
 export function parseReport(text: string): Report {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  const candidate = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(candidate);
   } catch {
     throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502 });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502 });
   }
-  return normalizeReport(parsed);
+  const report = normalizeReport(parsed);
+  if (REPORT_SECTIONS.every(key => report[key].length === 0)) {
+    throw Object.assign(new Error('A IA devolveu uma resposta vazia. Tente gerar a análise de novo.'), { status: 502 });
+  }
+  return report;
 }
