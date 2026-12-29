@@ -61,3 +61,30 @@ test('chat não quebra quando o scrollIntoView devolve uma Promise', async ({ pa
   await expect(page.getByText('Você gastou R$ 1.500,00 no período.')).toBeVisible();
   await expect(page.getByText('Algo quebrou nesta tela')).toHaveCount(0);
 });
+
+test('análise mostra avaliação geral e cada lançamento avaliado com filtro', async ({ page }) => {
+  await page.route('**/api/ai/analysis', route => route.fulfill({
+    json: {
+      data: { avaliacao: { avaliados: 2, total: 2 } },
+      report: {
+        avaliacao_geral: ['Entradas recorrentes sustentam o período.'],
+        resumo_financeiro: ['Sobra positiva no período.'],
+      },
+      itens: [
+        { data: '2026-02-05', descricao: 'Salário mensal', tipo: 'entrada', categoria: 'Salário', necessidade: null, valor: 3000, sinais: ['recorrente em meses diferentes'], veredito: 'positivo', nota: 'Entrada recorrente, ajuda a prever o mês.', fonte: 'ia' },
+        { data: '2026-02-10', descricao: 'Cinema', tipo: 'saida', categoria: 'Lazer', necessidade: 'Não essencial', valor: 500, sinais: ['não essencial'], veredito: 'atencao', nota: 'Lazer com peso relevante no período.', fonte: 'ia' },
+      ],
+    },
+  }));
+  await entrar(page);
+  await page.getByRole('button', { name: 'Análise', exact: true }).click();
+  await page.getByRole('button', { name: 'Gerar análise' }).click();
+  await expect(page.getByRole('heading', { name: 'Avaliação geral' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Avaliação lançamento a lançamento' })).toBeVisible();
+  await expect(page.getByText('Salário mensal')).toBeVisible();
+  await expect(page.getByText('Cinema')).toBeVisible();
+  await page.getByRole('button', { name: /Atenção/ }).click();
+  await expect(page.getByText('Cinema')).toBeVisible();
+  await expect(page.getByText('Salário mensal')).toHaveCount(0);
+  await expect(page.getByText('Algo quebrou nesta tela')).toHaveCount(0);
+});
