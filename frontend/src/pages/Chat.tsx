@@ -3,7 +3,10 @@ type M = { role: 'user' | 'assistant'; content: string };
 const IDEAS = ['Quanto gastei nos últimos 3 meses?', 'Qual foi minha maior despesa?', 'Quais assinaturas você identificou?', 'Quanto economizo reduzindo 20% de Alimentação?'];
 export default function Chat() {
   const [m, setM] = useState<M[]>([]); const [t, setT] = useState(''); const [busy, setBusy] = useState(false); const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ behavior: 'smooth' }), [m, busy]);
+  // Chaves no efeito de propósito: no Chrome atual o scrollIntoView devolve
+  // uma Promise, e o React chamaria esse retorno como limpeza do efeito na
+  // próxima renderização, quebrando a tela com "n is not a function".
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [m, busy]);
   async function ask(q: string) { q = q.trim(); if (!q || busy) return; setT(''); setBusy(true); const hist = m; setM([...hist, { role: 'user', content: q }]);
     try { const r = await api('/api/ai/chat', { method: 'POST', body: JSON.stringify({ message: q, history: hist }) }); setM(p => [...p, { role: 'assistant', content: typeof r?.reply === 'string' && r.reply.trim() ? r.reply : 'Não consegui concluir a consulta. Tente reformular a pergunta.' }]); }
     catch (x: any) { setM(p => [...p, { role: 'assistant', content: `Não consegui responder: ${x?.message ?? 'erro inesperado'}` }]); } finally { setBusy(false); } }
