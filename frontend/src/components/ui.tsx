@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { Component, ReactNode, useEffect, useId, useState } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 
 export const toast = (msg: string, ok = true) => window.dispatchEvent(new CustomEvent('finanly:toast', { detail: { msg, ok, id: Math.random() } }));
@@ -69,3 +69,20 @@ export const Logo = () => (
     <span className="display text-xl font-extrabold text-white">Finanly</span>
   </div>
 );
+
+// Se uma tela quebrar na renderização, mostro um aviso recuperável em vez de
+// deixar o app inteiro em branco. A navegação continua de pé.
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="card space-y-3" role="alert">
+        <h2 className="display text-lg font-semibold text-white">Algo quebrou nesta tela</h2>
+        <p className="text-sm text-slate-400">Seus dados continuam intactos. Recarregue a página para tentar de novo.</p>
+        <button className="btn" onClick={() => location.reload()}>Recarregar</button>
+      </div>
+    );
+  }
+}

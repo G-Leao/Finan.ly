@@ -5,8 +5,8 @@ export default function Chat() {
   const [m, setM] = useState<M[]>([]); const [t, setT] = useState(''); const [busy, setBusy] = useState(false); const end = useRef<HTMLDivElement>(null);
   useEffect(() => end.current?.scrollIntoView({ behavior: 'smooth' }), [m, busy]);
   async function ask(q: string) { q = q.trim(); if (!q || busy) return; setT(''); setBusy(true); const hist = m; setM([...hist, { role: 'user', content: q }]);
-    try { const r = await api('/api/ai/chat', { method: 'POST', body: JSON.stringify({ message: q, history: hist }) }); setM(p => [...p, { role: 'assistant', content: r.reply }]); }
-    catch (x: any) { setM(p => [...p, { role: 'assistant', content: `Não consegui responder: ${x.message}` }]); } finally { setBusy(false); } }
+    try { const r = await api('/api/ai/chat', { method: 'POST', body: JSON.stringify({ message: q, history: hist }) }); setM(p => [...p, { role: 'assistant', content: typeof r?.reply === 'string' && r.reply.trim() ? r.reply : 'Não consegui concluir a consulta. Tente reformular a pergunta.' }]); }
+    catch (x: any) { setM(p => [...p, { role: 'assistant', content: `Não consegui responder: ${x?.message ?? 'erro inesperado'}` }]); } finally { setBusy(false); } }
   const send = (e: FormEvent) => { e.preventDefault(); ask(t); };
   return (
     <div className="flex h-[calc(100dvh-9.5rem)] flex-col md:h-[calc(100dvh-5rem)]">

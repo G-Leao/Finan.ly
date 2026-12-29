@@ -1,14 +1,52 @@
 import { prisma } from './db';
 import { aggregateSummary } from './summary';
+import { parseReport } from './aiReport';
 const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
 export interface Range { from?: Date; to?: Date }
 async function openai(body: object) {
   const key = process.env.OPENAI_API_KEY;
-  if (!key) throw Object.assign(new Error('OPENAI_API_KEY não configurada no servidor'), { status: 503 });
-  const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST',
+  if (!key) throw Object.assign(new Error('IA não configurada no servidor: defina GEMINI_API_KEY ou OPENAI_API_KEY'), { status: 503 });
+  const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: MODEL, temperature: 0.2, ...body }) });
   if (!r.ok) throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
   return r.json() as Promise<any>;
+}
+// Gemini é o provedor que já uso na direção dos extratos. Com a chave dele
+// configurada, análise, chat e classificação funcionam sem precisar de outra.
+async function gemini(system: string, user: string, json: boolean): Promise<string> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw Object.assign(new Error('IA não configurada no servidor: defina GEMINI_API_KEY ou OPENAI_API_KEY'), { status: 503 });
+  const model = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
+  let r: Response;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', signal: AbortSignal.timeout(45000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: { temperature: 0.2, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      }),
+    });
+  } catch {
+    throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
+  }
+  if (!r.ok) throw Object.assign(new Error('Falha no serviço de IA'), { status: 502 });
+  const data: any = await r.json().catch(() => null);
+  const text = data?.candidates?.[0]?.content?.parts?.map((part: any) => part?.text ?? '').join('') ?? '';
+  if (!text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
+  return text;
+}
+// Texto da IA pelo provedor configurado: OpenAI quando há chave dela, senão Gemini.
+async function aiText(system: string, user: string, json = false): Promise<string> {
+  if (process.env.OPENAI_API_KEY) {
+    const res = await openai({ ...(json ? { response_format: { type: 'json_object' } } : {}),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
+    const text = res?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
+    return text;
+  }
+  return gemini(system, user, json);
 }
 const R = (c: number) => Math.round(c) / 100;
 const load = (userId: string, r: Range) => prisma.transaction.findMany({ // sempre filtrado por usuário; transferências ficam fora
@@ -44,10 +82,11 @@ export async function analysis(userId: string, r: Range) {
   const data = { periodo: { de: r.from?.toISOString().slice(0, 10) ?? 'início', ate: r.to?.toISOString().slice(0, 10) ?? 'hoje' },
     resumo: await summary(userId, r), maioresDespesas: await topExpenses(userId, r, 10), recorrentes: await recurring(userId, r) };
   if (!data.resumo.transacoes) throw Object.assign(new Error('Sem movimentações no período'), { status: 400 });
-  const res = await openai({ response_format: { type: 'json_object' }, messages: [
-    { role: 'system', content: `${RULES} Retorne JSON com as chaves (cada uma um array de frases curtas): resumo_financeiro, principais_despesas, comportamentos_identificados, pontos_positivos, pontos_atencao, oportunidades_economia, recomendacoes_praticas.` },
-    { role: 'user', content: JSON.stringify(data) }] });
-  return { data, report: JSON.parse(res.choices[0].message.content) };
+  const text = await aiText(
+    `${RULES} Retorne JSON com as chaves (cada uma um array de frases curtas): resumo_financeiro, principais_despesas, comportamentos_identificados, pontos_positivos, pontos_atencao, oportunidades_economia, recomendacoes_praticas.`,
+    JSON.stringify(data), true);
+  // A tela sempre recebe listas de frases, mesmo se o modelo fugir do formato.
+  return { data, report: parseReport(text) };
 }
 const dateArgs = { from: { type: 'string', description: 'YYYY-MM-DD, opcional' }, to: { type: 'string', description: 'YYYY-MM-DD, opcional' } };
 const TOOLS = [
@@ -64,11 +103,23 @@ async function runTool(userId: string, name: string, a: any) {
   return { erro: 'ferramenta desconhecida' };
 }
 export async function chat(userId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[]) {
+  if (!process.env.OPENAI_API_KEY) {
+    // Sem OpenAI, o Gemini responde a partir do contexto resumido que o
+    // backend calcula: totais, maiores despesas e recorrentes. Nenhum número
+    // vem da cabeça do modelo.
+    const r: Range = {};
+    const context = { hoje: new Date().toISOString().slice(0, 10), resumo: await summary(userId, r),
+      maioresDespesas: await topExpenses(userId, r, 10), recorrentes: await recurring(userId, r) };
+    const transcript = history.slice(-10).map(h => `${h.role === 'user' ? 'Usuário' : 'Assistente'}: ${h.content}`).join('\n');
+    return aiText(
+      `${RULES} Hoje é ${context.hoje}. Responda usando somente os dados fornecidos em JSON. Se a pergunta pedir um período ou um cálculo que os dados não cobrem, diga isso em vez de estimar.`,
+      `Dados: ${JSON.stringify(context)}${transcript ? `\n\nConversa até aqui:\n${transcript}` : ''}\n\nPergunta: ${message}`);
+  }
   const msgs: any[] = [{ role: 'system', content: `${RULES} Hoje é ${new Date().toISOString().slice(0, 10)}. Para QUALQUER número, consulte as ferramentas; se os dados não existirem, diga isso. Interprete "últimos N meses" como datas from/to.` },
     ...history.slice(-10), { role: 'user', content: message }];
   for (let i = 0; i < 5; i++) {
     const m = (await openai({ messages: msgs, tools: TOOLS })).choices[0].message; msgs.push(m);
-    if (!m.tool_calls?.length) return m.content as string;
+    if (!m.tool_calls?.length) return typeof m.content === 'string' && m.content.trim() ? m.content : 'Não consegui concluir a consulta. Tente reformular a pergunta.';
     for (const c of m.tool_calls) { let out: any; try { out = await runTool(userId, c.function.name, JSON.parse(c.function.arguments || '{}')); } catch { out = { erro: 'falha ao consultar' }; }
       msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) }); } }
   return 'Não consegui concluir a consulta. Tente reformular a pergunta.';
@@ -77,10 +128,10 @@ export const CATEGORIES = ['Alimentação','Transporte','Moradia','Saúde','Educ
 export async function categorizePending(userId: string) { // envia só id + descrição; a IA nunca toca em valores ou datas
   const rows = await prisma.transaction.findMany({ where: { userId, status: 'PENDING' }, select: { id: true, description: true }, take: 100 });
   if (!rows.length) return { classified: 0, remaining: 0 };
-  const res = await openai({ response_format: { type: 'json_object' }, messages: [
-    { role: 'system', content: `Classifique cada descrição de transação bancária em UMA categoria: ${CATEGORIES.join(', ')}. Se não tiver certeza, use null. Retorne JSON {"items":[{"id":"...","category":"..."|null}]}. Não invente ids.` },
-    { role: 'user', content: JSON.stringify(rows.map(r => ({ id: r.id, descricao: r.description.slice(0, 60) }))) }] });
-  let items: any[] = []; try { items = JSON.parse(res.choices[0].message.content).items ?? []; } catch { /* mantém pendentes */ }
+  const text = await aiText(
+    `Classifique cada descrição de transação bancária em UMA categoria: ${CATEGORIES.join(', ')}. Se não tiver certeza, use null. Retorne JSON {"items":[{"id":"...","category":"..."|null}]}. Não invente ids.`,
+    JSON.stringify(rows.map(r => ({ id: r.id, descricao: r.description.slice(0, 60) }))), true);
+  let items: any[] = []; try { items = JSON.parse(text).items ?? []; } catch { /* mantém pendentes */ }
   const ids = new Set(rows.map(r => r.id)); let n = 0;
   for (const it of items) if (ids.has(it?.id) && CATEGORIES.includes(it?.category)) { // valida resposta antes de gravar
     await prisma.transaction.updateMany({ where: { id: it.id, userId }, data: { category: it.category, status: 'CLASSIFIED' } }); n++; }
