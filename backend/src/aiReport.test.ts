@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeReport, parseReport } from './aiReport';
+import { normalizeReport, parseAnalysis, parseReport } from './aiReport';
 
 describe('normalizeReport', () => {
   it('mantém listas de frases como vieram', () => {
@@ -23,7 +23,7 @@ describe('normalizeReport', () => {
     const r = normalizeReport({ pontos_atencao: [null, '', '  ', 'Gasto com lazer subiu.'], oportunidades_economia: null });
     expect(r.pontos_atencao).toEqual(['Gasto com lazer subiu.']);
     expect(r.oportunidades_economia).toEqual([]);
-    expect(Object.keys(r)).toHaveLength(7);
+    expect(Object.keys(r)).toHaveLength(8);
   });
 
   it('aceita relatório embrulhado e chaves fora do formato pedido', () => {
@@ -64,5 +64,22 @@ describe('parseReport', () => {
   it('JSON inválido vira erro amigável, não quebra o servidor', () => {
     expect(() => parseReport('não é json')).toThrow('não consegui ler');
     expect(() => parseReport('[1,2]')).toThrow('não consegui ler');
+  });
+});
+
+describe('parseAnalysis', () => {
+  it('separa a avaliação geral e os itens de cada lançamento', () => {
+    const parsed = parseAnalysis(JSON.stringify({
+      avaliacao_geral: ['Entradas recorrentes sustentam o período.'],
+      resumo_financeiro: ['Sobra positiva.'],
+      itens: [{ i: 0, veredito: 'positivo', nota: 'Entrada recorrente.' }],
+    }));
+    expect(parsed.report.avaliacao_geral).toEqual(['Entradas recorrentes sustentam o período.']);
+    expect(parsed.itens).toEqual([{ i: 0, veredito: 'positivo', nota: 'Entrada recorrente.' }]);
+  });
+
+  it('aceita itens com outro nome de chave e sem itens não quebra', () => {
+    expect(parseAnalysis('{"resumo_financeiro":["Ok."],"lancamentos":[]}').itens).toEqual([]);
+    expect(parseAnalysis('{"resumo_financeiro":["Ok."]}').itens).toBeUndefined();
   });
 });

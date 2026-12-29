@@ -53,7 +53,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - **Comparar** períodos lado a lado.
 
 ### IA (opcional)
-- **Análise** e **chat financeiro** via Gemini (`gemini-3.5-flash-lite` por padrão) ou OpenAI (`gpt-4o-mini`): a IA só recebe dados resumidos já validados e calculados pelo backend, ela não inventa números nem altera valores. A resposta da análise é normalizada no servidor e na tela, então um formato inesperado do modelo não quebra a página.
+- **Análise** e **chat financeiro** via Gemini (`gemini-3.5-flash-lite` por padrão) ou OpenAI (`gpt-4o-mini`): a IA só recebe dados resumidos já validados e calculados pelo backend, ela não inventa números nem altera valores. A análise avalia **cada entrada e saída** com os padrões que o app já calcula (recorrência, essencialidade, categoria e peso nas entradas), fecha com uma **avaliação geral** do conjunto e completa com avaliação padrão qualquer lançamento que o modelo omitir. A resposta é normalizada no servidor e na tela, então um formato inesperado do modelo não quebra a página.
 - **Classificação por IA** das movimentações pendentes.
 - Sem `GEMINI_API_KEY` e sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 com a explicação na tela e o restante do app funciona normalmente.
 

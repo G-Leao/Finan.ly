@@ -3,6 +3,7 @@
 // aqui garante que a tela sempre receba listas de frases, sem quebrar a
 // renderização quando o modelo foge do formato.
 export const REPORT_SECTIONS = [
+  'avaliacao_geral',
   'resumo_financeiro',
   'principais_despesas',
   'comportamentos_identificados',
@@ -39,6 +40,7 @@ function sectionLines(value: unknown): string[] {
 }
 
 const SECTION_ALIASES: Record<(typeof REPORT_SECTIONS)[number], string[]> = {
+  avaliacao_geral: ['avaliacaoGeral', 'avaliação_geral', 'avaliacao', 'avaliação', 'general_assessment', 'overall', 'veredito_geral', 'conclusao', 'conclusão'],
   resumo_financeiro: ['resumo', 'resumoFinanceiro', 'financial_summary', 'financialSummary', 'summary', 'visao_geral', 'visão_geral'],
   principais_despesas: ['principaisDespesas', 'maiores_despesas', 'maioresDespesas', 'top_expenses', 'topExpenses', 'main_expenses', 'mainExpenses', 'despesas'],
   comportamentos_identificados: ['comportamentosIdentificados', 'comportamentos', 'behaviors', 'behaviour', 'behavior', 'habitos', 'hábitos', 'padroes', 'padrões'],
@@ -80,6 +82,13 @@ export function normalizeReport(raw: unknown): Report {
 }
 
 export function parseReport(text: string): Report {
+  return parseAnalysis(text).report;
+}
+
+// A análise completa traz, além das seções, a avaliação de cada lançamento
+// na chave itens. Leio o JSON uma vez só e devolvo os dois pedaços para a
+// validação dos itens acontecer em aiItems.
+export function parseAnalysis(text: string): { report: Report; itens: unknown } {
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
@@ -97,5 +106,7 @@ export function parseReport(text: string): Report {
   if (REPORT_SECTIONS.every(key => report[key].length === 0)) {
     throw Object.assign(new Error('A IA devolveu uma resposta vazia. Tente gerar a análise de novo.'), { status: 502, transient: true });
   }
-  return report;
+  const source = unwrapReport(parsed);
+  const itens = source.itens ?? source.items ?? source.lancamentos ?? source.avaliacoes ?? source.avaliacoes_itens;
+  return { report, itens };
 }
