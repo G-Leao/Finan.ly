@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LayoutDashboard, FileText, ListOrdered, LogOut, Brain, MessageSquare, Target, GitCompare, SlidersHorizontal, ShieldCheck, Menu } from 'lucide-react';
 import { token } from './api';
-import { Logo, ToastHost } from './components/ui';
+import { ErrorBoundary, Logo, ToastHost } from './components/ui';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Statements from './pages/Statements';
@@ -67,7 +67,7 @@ export default function App() {
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/5 bg-navy-950/85 px-4 py-3 backdrop-blur-xl md:hidden"><Logo /></header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-28 md:p-10 md:pb-10">
-        <div key={page} className="fade">
+        <ErrorBoundary key={page + (review ?? '')}><div key={page} className="fade">
           {page === 'dash' && <Dashboard goImport={() => go('ext')} />}
           {page === 'ext' && (review ? <Review id={review} onClose={() => setReview(null)} /> : <Statements onReview={setReview} />)}
           {page === 'mov' && <Transactions />}
@@ -77,7 +77,7 @@ export default function App() {
           {page === 'cmp' && <Compare />}
           {page === 'rules' && <Rules />}
           {page === 'priv' && <Privacy onDeleted={out} />}
-        </div>
+        </div></ErrorBoundary>
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-white/5 bg-navy-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Principal">

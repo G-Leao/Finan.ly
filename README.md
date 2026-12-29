@@ -53,9 +53,9 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - **Comparar** períodos lado a lado.
 
 ### IA (opcional)
-- **Análise** e **chat financeiro** via OpenAI (`gpt-4o-mini` por padrão): a IA só recebe dados resumidos já validados pelo backend e consulta o banco por ferramentas, ela não inventa números nem altera valores.
+- **Análise** e **chat financeiro** via Gemini (`gemini-3.5-flash-lite` por padrão) ou OpenAI (`gpt-4o-mini`): a IA só recebe dados resumidos já validados e calculados pelo backend, ela não inventa números nem altera valores. A resposta da análise é normalizada no servidor e na tela, então um formato inesperado do modelo não quebra a página.
 - **Classificação por IA** das movimentações pendentes.
-- Sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 e o restante do app funciona normalmente.
+- Sem `GEMINI_API_KEY` e sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 com a explicação na tela e o restante do app funciona normalmente.
 
 ### Conta, privacidade e PWA
 - Cadastro e login com **JWT** (HS256, expira em 12h), senha com **bcrypt** (custo 12), validação com **Zod**, **Helmet**, CORS restrito e limite de tentativas (login e IA).
@@ -85,7 +85,7 @@ flowchart LR
 | Frontend | React 18, TypeScript 5, Vite 5, Tailwind CSS 3, Recharts, Lucide |
 | Backend | Node.js 20, Express 4, TypeScript 5, Zod, Multer, pdf-parse, Helmet, express-rate-limit, bcryptjs, jsonwebtoken |
 | Banco | PostgreSQL via Prisma 5 (schema + migrations) |
-| IA (opcional) | OpenAI (chat completions com ferramentas) |
+| IA (opcional) | Gemini ou OpenAI, com dados resumidos calculados pelo backend |
 | Testes/CI | Vitest (parser e categorização); GitHub Actions (lint, build e testes do backend; lint, build e ponta a ponta do frontend) |
 | Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon, ver [`DEPLOY.md`](DEPLOY.md) |
 
@@ -167,7 +167,7 @@ Autenticação por `Authorization: Bearer <JWT>` em tudo que está sob `/api`.
 | `GET /api/summary` | Resumo do painel |
 | `GET/POST/DELETE /api/goals` · `GET /api/compare` · `GET /api/insights` | Metas, comparação, maiores gastos e recorrentes |
 | `GET/POST/DELETE /api/rules` | Regras do usuário |
-| `POST /api/ai/analysis` · `POST /api/ai/chat` · `POST /api/ai/categorize` | IA (requer `OPENAI_API_KEY`) |
+| `POST /api/ai/analysis` · `POST /api/ai/chat` · `POST /api/ai/categorize` | IA (requer `GEMINI_API_KEY` ou `OPENAI_API_KEY`) |
 | `GET /api/me/export` · `DELETE /api/me` | Exportar dados / excluir conta (LGPD) |
 
 ## Como rodar
