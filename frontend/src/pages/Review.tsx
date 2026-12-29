@@ -23,7 +23,7 @@ export default function Review({ id, onClose }: { id: string; onClose: () => voi
   async function quick(maxReais: number, necessity: string) { try { const r = await api(`/api/statements/${id}/auto-fill`, { method: 'POST', body: JSON.stringify({ maxReais, necessity }) }); toast(`${r.applied} despesas classificadas.`); await reload(); } catch (e: any) { toast(e.message, false); } }
   const done = items.filter(resolved).length, pending = items.length - done; const doubt = (t: any) => t.confidence === 'LOW' || t.confidence === 'MEDIUM'; const doubtCount = items.filter(doubt).length; const aiCount = items.filter(t => t.directionReason === 'IA').length; const countOf = (k: string) => k === 'all' ? items.length : k === 'pending' ? pending : k === 'doubt' ? doubtCount : items.filter(t => t.type === k).length;
   const shown = items.filter(t => f === 'all' || (f === 'pending' ? !resolved(t) : f === 'doubt' ? doubt(t) : t.type === f));
-  const toggle = (i: string) => setSel(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; });
+  const toggle = (i: string) => setSel(p => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   const lowRows = items.filter(t => t.confidence === 'LOW' && t.uncertain); // direção que o Finanly não conseguiu confirmar
   const tryConfirm = () => (lowRows.length ? setAskLow(true) : confirm(false));
   async function confirm(acceptLow: boolean) { setBusy(true); try { await api(`/api/statements/${id}/confirm`, { method: 'POST', body: JSON.stringify({ acceptLow }) }); setAskLow(false); toast('Importação confirmada. Os valores já estão no dashboard.'); onClose(); } catch (e: any) { toast(e.message, false); } finally { setBusy(false); } }

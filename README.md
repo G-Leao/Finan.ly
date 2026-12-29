@@ -86,7 +86,7 @@ flowchart LR
 | Backend | Node.js 20, Express 4, TypeScript 5, Zod, Multer, pdf-parse, Helmet, express-rate-limit, bcryptjs, jsonwebtoken |
 | Banco | PostgreSQL via Prisma 5 (schema + migrations) |
 | IA (opcional) | OpenAI (chat completions com ferramentas) |
-| Testes/CI | Vitest (parser e categorização); GitHub Actions (build + testes do backend, build do frontend) |
+| Testes/CI | Vitest (parser e categorização); GitHub Actions (lint, build e testes do backend; lint, build e ponta a ponta do frontend) |
 | Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon, ver [`DEPLOY.md`](DEPLOY.md) |
 
 ## Arquitetura
@@ -223,10 +223,13 @@ O `.env` nunca vai para o Git.
 | backend | `npm run dev` | API com recarregamento (`tsx watch`) |
 | backend | `npm run build` / `npm start` | Compila o TypeScript / roda o build |
 | backend | `npm test` | Testes (Vitest) do parser e da categorização |
+| backend e frontend | `npm run lint` | ESLint com regras de TypeScript |
 | backend | `npm run migrate` | `prisma migrate dev` (desenvolvimento) |
 | backend | `npm run inspect -- extrato.pdf --parse` | Mostra como cada linha do PDF foi lida, já mascarada (`--mask` mostra o texto mascarado) |
 | frontend | `npm run dev` | Vite em `http://localhost:5173` |
 | frontend | `npm run build` | Checagem de tipos + build de produção |
+| backend | `DEMO_ENABLED=1` no `.env` | Liga o botão Ver demonstração: conta demo isolada, só com dados fictícios recriados a cada acesso e teto menor de IA |
+| frontend | `npm run test:e2e` | Teste de ponta a ponta (Playwright): entrar, importar extrato fictício e ver o painel, com a API simulada e dados fictícios. Antes da primeira vez, rode `npx playwright install chromium` |
 
 ## Privacidade
 

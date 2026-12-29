@@ -1,6 +1,5 @@
 import { Router } from 'express'; import multer from 'multer'; import crypto from 'crypto'; import { z } from 'zod';
 import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { suggest, keyOf, Necessity } from './categorize';
-import { confidenceOf } from './pdf/confidence';
 import { diffFields, revertData, Snapshot } from './history'; import { applyLearned, shouldLearn, Dir } from './learn';
 import { classifyDirections, directionAiEnabled } from './directionAi';
 export const api = Router();
