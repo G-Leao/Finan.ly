@@ -45,3 +45,19 @@ test('análise vazia da IA mostra aviso claro e mantém a navegação', async ({
   await expect(page.getByRole('alert')).toContainText('resposta vazia');
   await expect(page.getByRole('button', { name: 'Chat', exact: true })).toBeVisible();
 });
+
+test('chat não quebra quando o scrollIntoView devolve uma Promise', async ({ page }) => {
+  // No Chrome atual o scrollIntoView devolve uma Promise. Se o efeito do
+  // chat devolver esse valor, o React o chama como limpeza e a tela quebra.
+  await page.addInitScript(() => {
+    Element.prototype.scrollIntoView = function () { return Promise.resolve(); } as any;
+  });
+  await page.route('**/api/ai/chat', route => route.fulfill({
+    json: { reply: 'Você gastou R$ 1.500,00 no período.' },
+  }));
+  await entrar(page);
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Qual foi minha maior despesa?' }).click();
+  await expect(page.getByText('Você gastou R$ 1.500,00 no período.')).toBeVisible();
+  await expect(page.getByText('Algo quebrou nesta tela')).toHaveCount(0);
+});
