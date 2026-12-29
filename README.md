@@ -228,6 +228,7 @@ O `.env` nunca vai para o Git.
 | backend | `npm run inspect -- extrato.pdf --parse` | Mostra como cada linha do PDF foi lida, já mascarada (`--mask` mostra o texto mascarado) |
 | frontend | `npm run dev` | Vite em `http://localhost:5173` |
 | frontend | `npm run build` | Checagem de tipos + build de produção |
+| backend | `DEMO_ENABLED=1` no `.env` | Liga o botão Ver demonstração: conta demo isolada, só com dados fictícios recriados a cada acesso e teto menor de IA |
 | frontend | `npm run test:e2e` | Teste de ponta a ponta (Playwright): entrar, importar extrato fictício e ver o painel, com a API simulada e dados fictícios. Antes da primeira vez, rode `npx playwright install chromium` |
 
 ## Privacidade

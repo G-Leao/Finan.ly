@@ -15,7 +15,7 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false); // TRUST_PROXY=1 atrás de proxy (Render)
 app.use(helmet());
 
-const limit = (windowMs: number, max: number, error: string, keyGenerator?: (r: any) => string) =>
+const limit = (windowMs: number, max: number | ((r: any) => number), error: string, keyGenerator?: (r: any) => string) =>
   rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error }, ...(keyGenerator ? { keyGenerator } : {}) });
 
 const origins = (process.env.CORS_ORIGIN ?? '').split(',').map(o => o.trim()).filter(Boolean);
@@ -29,7 +29,7 @@ app.get('/health', (_q, res) => {
 
 app.use('/auth', limit(15 * 60e3, 20, 'Muitas tentativas. Aguarde alguns minutos.'), auth);
 app.use('/api', requireAuth, api);
-app.use('/api/ai', requireAuth, limit(60 * 60e3, 60, 'Limite de uso da IA atingido. Tente mais tarde.', r => r.userId), aiApi);
+app.use('/api/ai', requireAuth, limit(60 * 60e3, r => (r.demo ? 10 : 60), 'Limite de uso da IA atingido. Tente mais tarde.', r => r.userId), aiApi); // demo compartilha teto menor, para proteger o custo da IA
 app.use('/api', requireAuth, accountApi);
 app.use('/api', requireAuth, goalsApi);
 app.use('/api', requireAuth, rulesApi);
