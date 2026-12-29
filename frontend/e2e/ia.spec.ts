@@ -11,7 +11,7 @@ async function entrar(page: any) {
   await page.route('**/api/summary**', (route: any) => route.fulfill({ json: resumo }));
   await page.route('**/api/insights', (route: any) => route.fulfill({ json: { top: [], recurring: [] } }));
   await page.goto('/');
-  await page.getByLabel('E-mail').fill('demo@exemplo.dev');
+  await page.getByLabel('Nome de usuário ou e-mail').fill('Gustavo');
   await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();

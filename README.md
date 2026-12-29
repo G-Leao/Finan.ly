@@ -58,6 +58,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - Sem `GEMINI_API_KEY` e sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 com a explicação na tela e o restante do app funciona normalmente.
 
 ### Conta, privacidade e PWA
+- Cadastro com **nome de usuário único** e login pelo nome de usuário ou pelo e-mail, sempre com a senha. O nome é único sem diferenciar maiúsculas de minúsculas, garantido por índice único no banco sobre a versão em minúsculas: se uma conta é Gustavo, ninguém mais registra gustavo nem GUSTAVO. Contas antigas continuam entrando pelo e-mail, herdam o nome simples que já usavam no aplicativo quando ele é único e, nos demais casos, escolhem o nome uma única vez em **Privacidade**.
 - Cadastro e login com **JWT** (HS256, expira em 12h), senha com **bcrypt** (custo 12), validação com **Zod**, **Helmet**, CORS restrito e limite de tentativas (login e IA).
 - **Isolamento por usuário:** cada conta só enxerga os próprios dados.
 - **LGPD:** em **Privacidade**, exportação de todos os seus dados e exclusão total da conta (cascata no banco).
@@ -168,6 +169,7 @@ Autenticação por `Authorization: Bearer <JWT>` em tudo que está sob `/api`.
 | `GET/POST/DELETE /api/goals` · `GET /api/compare` · `GET /api/insights` | Metas, comparação, maiores gastos e recorrentes |
 | `GET/POST/DELETE /api/rules` | Regras do usuário |
 | `POST /api/ai/analysis` · `POST /api/ai/chat` · `POST /api/ai/categorize` | IA (requer `GEMINI_API_KEY` ou `OPENAI_API_KEY`) |
+| `GET /api/me` · `POST /api/me/username` | Dados da conta / definir o nome de usuário uma única vez |
 | `GET /api/me/export` · `DELETE /api/me` | Exportar dados / excluir conta (LGPD) |
 
 ## Como rodar
