@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, ReactNode } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 
 export const toast = (msg: string, ok = true) => window.dispatchEvent(new CustomEvent('finanly:toast', { detail: { msg, ok, id: Math.random() } }));
