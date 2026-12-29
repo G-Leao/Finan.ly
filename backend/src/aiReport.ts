@@ -88,14 +88,14 @@ export function parseReport(text: string): Report {
   try {
     parsed = JSON.parse(candidate);
   } catch {
-    throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502 });
+    throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502, transient: true });
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502 });
+    throw Object.assign(new Error('A IA devolveu uma resposta que não consegui ler. Tente de novo.'), { status: 502, transient: true });
   }
   const report = normalizeReport(parsed);
   if (REPORT_SECTIONS.every(key => report[key].length === 0)) {
-    throw Object.assign(new Error('A IA devolveu uma resposta vazia. Tente gerar a análise de novo.'), { status: 502 });
+    throw Object.assign(new Error('A IA devolveu uma resposta vazia. Tente gerar a análise de novo.'), { status: 502, transient: true });
   }
   return report;
 }

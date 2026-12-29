@@ -1,7 +1,7 @@
 import { prisma } from './db';
 import { aggregateSummary } from './summary';
 import { parseReport } from './aiReport';
-import { isTimeout, providerError, timeoutError } from './aiProvider';
+import { isTimeout, providerError, timeoutError, withTransientRetry } from './aiProvider';
 const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
 export interface Range { from?: Date; to?: Date }
 async function openai(body: object) {
@@ -38,7 +38,7 @@ async function gemini(system: string, user: string, json: boolean): Promise<stri
   if (!r.ok) throw providerError(r.status);
   const data: any = await r.json().catch(() => null);
   const text = data?.candidates?.[0]?.content?.parts?.map((part: any) => part?.text ?? '').join('') ?? '';
-  if (!text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
+  if (!text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502, transient: true });
   return text;
 }
 // Texto da IA pelo provedor configurado: Gemini primeiro, que é a chave que
@@ -46,14 +46,14 @@ async function gemini(system: string, user: string, json: boolean): Promise<stri
 // configurado, tento o outro antes de desistir.
 async function aiText(system: string, user: string, json = false): Promise<string> {
   const attempts: (() => Promise<string>)[] = [];
-  if (process.env.GEMINI_API_KEY) attempts.push(() => gemini(system, user, json));
-  if (process.env.OPENAI_API_KEY) attempts.push(async () => {
+  if (process.env.GEMINI_API_KEY) attempts.push(() => withTransientRetry(() => gemini(system, user, json)));
+  if (process.env.OPENAI_API_KEY) attempts.push(() => withTransientRetry(async () => {
     const res = await openai({ ...(json ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
     const text = res?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502 });
+    if (typeof text !== 'string' || !text.trim()) throw Object.assign(new Error('A IA não devolveu resposta. Tente de novo.'), { status: 502, transient: true });
     return text;
-  });
+  }));
   if (!attempts.length) throw Object.assign(new Error('IA não configurada no servidor: defina GEMINI_API_KEY ou OPENAI_API_KEY'), { status: 503 });
   let last: any;
   for (const attempt of attempts) {
@@ -95,11 +95,13 @@ export async function analysis(userId: string, r: Range) {
   const data = { periodo: { de: r.from?.toISOString().slice(0, 10) ?? 'início', ate: r.to?.toISOString().slice(0, 10) ?? 'hoje' },
     resumo: await summary(userId, r), maioresDespesas: await topExpenses(userId, r, 10), recorrentes: await recurring(userId, r) };
   if (!data.resumo.transacoes) throw Object.assign(new Error('Sem movimentações no período'), { status: 400 });
-  const text = await aiText(
+  // A tela sempre recebe listas de frases, mesmo se o modelo fugir do
+  // formato. Se a resposta vier ilegível, tento gerar uma vez mais antes
+  // de mostrar erro.
+  const report = await withTransientRetry(async () => parseReport(await aiText(
     `${RULES} Retorne JSON com as chaves (cada uma um array de frases curtas): resumo_financeiro, principais_despesas, comportamentos_identificados, pontos_positivos, pontos_atencao, oportunidades_economia, recomendacoes_praticas.`,
-    JSON.stringify(data), true);
-  // A tela sempre recebe listas de frases, mesmo se o modelo fugir do formato.
-  return { data, report: parseReport(text) };
+    JSON.stringify(data), true)));
+  return { data, report };
 }
 const dateArgs = { from: { type: 'string', description: 'YYYY-MM-DD, opcional' }, to: { type: 'string', description: 'YYYY-MM-DD, opcional' } };
 const TOOLS = [
