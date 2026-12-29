@@ -44,6 +44,11 @@ enum GoalKind {
 model User {
   id           String        @id @default(cuid())
   email        String        @unique
+  // Nome de usuário para entrar sem o e-mail. Único sem diferenciar
+  // maiúsculas de minúsculas: a unicidade fica na coluna em minúsculas.
+  // Nulo nas contas antigas que ainda não escolheram um nome.
+  username     String?
+  usernameLower String?      @unique
   name         String
   passwordHash String
   createdAt    DateTime      @default(now())

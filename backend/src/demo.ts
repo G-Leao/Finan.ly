@@ -10,8 +10,8 @@ export async function resetDemoUser(): Promise<string> {
   const passwordHash = await bcrypt.hash(crypto.randomUUID(), 12); // senha inutilizável: a demo só entra pelo botão
   const user = await prisma.user.upsert({
     where: { email: DEMO_EMAIL },
-    update: { name: 'Conta demo', passwordHash },
-    create: { email: DEMO_EMAIL, name: 'Conta demo', passwordHash },
+    update: { name: 'Conta demo', username: 'demo', usernameLower: 'demo', passwordHash },
+    create: { email: DEMO_EMAIL, name: 'Conta demo', username: 'demo', usernameLower: 'demo', passwordHash },
   });
   const now = new Date();
   const dateOf = (day: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), Math.min(day, now.getUTCDate())));

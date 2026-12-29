@@ -31,7 +31,7 @@ const FEATS: [typeof FileText, string, string][] = [
 
 export default function Login({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [f, setF] = useState({ email: '', password: '', name: '' });
+  const [f, setF] = useState({ identifier: '', username: '', email: '', password: '', name: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -46,12 +46,21 @@ export default function Login({ onDone }: { onDone: () => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
     try {
-      const body = mode === 'login' ? { email: f.email, password: f.password } : { email: f.email, password: f.password, name: f.name.trim() || undefined };
+      const body = mode === 'login'
+        ? { identifier: f.identifier.trim(), password: f.password }
+        : { username: f.username.trim(), email: f.email, password: f.password, name: f.name.trim() || undefined };
       const r = await api<{ token: string }>(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(body) });
       token.set(r.token); onDone();
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   }
-  const switchTo = (m: 'login' | 'register') => { setMode(m); setErr(''); };
+  const switchTo = (m: 'login' | 'register') => {
+    // Aproveita o que a pessoa já digitou ao trocar de tela: nome de usuário
+    // vai para o cadastro, e-mail vai para o campo de e-mail.
+    setF(prev => m === 'register'
+      ? { ...prev, username: prev.username || (prev.identifier.includes('@') ? '' : prev.identifier), email: prev.email || (prev.identifier.includes('@') ? prev.identifier : '') }
+      : { ...prev, identifier: prev.identifier || prev.username || prev.email });
+    setMode(m); setErr('');
+  };
   async function demo() {
     setBusy(true); setErr('');
     try {
@@ -88,8 +97,18 @@ export default function Login({ onDone }: { onDone: () => void }) {
               <p className="mt-0.5 text-sm text-slate-400">{mode === 'login' ? 'Entre para ver suas finanças.' : 'Leva menos de um minuto.'}</p>
             </div>
           </div>
-          {mode === 'register' && <input className="input" placeholder="Seu nome (opcional)" aria-label="Nome" autoComplete="name" maxLength={80} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}
-          <input className="input" type="email" inputMode="email" autoCapitalize="none" placeholder="E-mail" aria-label="E-mail" autoComplete="email" required value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
+          {mode === 'login' ? (
+            <input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Nome de usuário ou e-mail" aria-label="Nome de usuário ou e-mail" autoComplete="username" required value={f.identifier} onChange={e => setF({ ...f, identifier: e.target.value })} />
+          ) : (
+            <>
+              <div>
+                <input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Nome de usuário" aria-label="Nome de usuário" autoComplete="username" maxLength={30} required value={f.username} onChange={e => setF({ ...f, username: e.target.value })} />
+                <p className="mt-1.5 text-xs text-slate-500">Único no Finanly, sem diferenciar maiúsculas de minúsculas. Letras, números, ponto, hífen ou sublinhado, sem espaços.</p>
+              </div>
+              <input className="input" placeholder="Seu nome (opcional)" aria-label="Nome" autoComplete="name" maxLength={80} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+              <input className="input" type="email" inputMode="email" autoCapitalize="none" placeholder="E-mail" aria-label="E-mail" autoComplete="email" required value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
+            </>
+          )}
           <div className="relative">
             <input className="input pr-11" type={show ? 'text' : 'password'} placeholder={mode === 'login' ? 'Senha' : 'Senha (mín. 8 caracteres)'} aria-label="Senha" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required value={f.password} onChange={e => setF({ ...f, password: e.target.value })} />
             <button type="button" aria-label={show ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShow(!show)} className="absolute right-3 top-3 text-slate-500 hover:text-slate-200">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>

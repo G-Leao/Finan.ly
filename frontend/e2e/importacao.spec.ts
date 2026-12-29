@@ -41,7 +41,7 @@ test('entrar, importar extrato fictício e ver o painel', async ({ page }) => {
   });
 
   await page.goto('/');
-  await page.getByLabel('E-mail').fill('demo@exemplo.dev');
+  await page.getByLabel('Nome de usuário ou e-mail').fill('demo@exemplo.dev');
   await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
