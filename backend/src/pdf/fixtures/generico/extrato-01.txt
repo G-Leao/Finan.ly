@@ -1,0 +1,6 @@
+Banco Horizonte extrato fictício da conta corrente para testes automatizados
+Data Descrição Tipo Valor
+05/01/2026 Salário Empresa Exemplo Entrada R$ 3.000,00
+06/01/2026 Supermercado Bom Preço Saída -R$ 250,00
+07/01/2026 Transferência entre minhas contas Transferência enviada -R$ 300,00
+08/01/2026 Reembolso de compra Loja Exemplo Estorno/Devolução R$ 59,90
