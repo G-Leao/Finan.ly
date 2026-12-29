@@ -1,4 +1,5 @@
 import { prisma } from './db';
+import { aggregateSummary } from './summary';
 const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
 export interface Range { from?: Date; to?: Date }
 async function openai(body: object) {
@@ -11,15 +12,15 @@ async function openai(body: object) {
 }
 const R = (c: number) => Math.round(c) / 100;
 const load = (userId: string, r: Range) => prisma.transaction.findMany({ // sempre filtrado por usuário; transferências ficam fora
-  where: { userId, confirmed: true, type: { not: 'TRANSFER' }, date: { gte: r.from, lte: r.to } }, select: { date: true, amountCents: true, type: true, category: true, description: true } });
-const exp = (t: { type: string; amountCents: number }) => t.type === 'REFUND' ? -t.amountCents : t.amountCents;
+  where: { userId, confirmed: true, type: { not: 'TRANSFER' }, date: { gte: r.from, lte: r.to } }, select: { date: true, amountCents: true, type: true, category: true, description: true, necessity: true } });
 const month = (d: Date) => d.toISOString().slice(0, 7);
 export async function summary(userId: string, r: Range) {
-  const tx = await load(userId, r); let inc = 0, out = 0; const cat: Record<string, number> = {}, mon: Record<string, { receitas: number; despesas: number }> = {};
-  for (const t of tx) { const b = (mon[month(t.date)] ??= { receitas: 0, despesas: 0 });
-    if (t.type === 'INCOME') { inc += t.amountCents; b.receitas += R(t.amountCents); } else { const v = exp(t); out += v; b.despesas += R(v); cat[t.category ?? 'Pendente'] = (cat[t.category ?? 'Pendente'] ?? 0) + v; } }
-  return { transacoes: tx.length, receitas: R(inc), despesas: R(out), saldo: R(inc - out), taxaEconomia: inc ? +((inc - out) / inc).toFixed(3) : null,
-    porCategoria: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, R(v)])), porMes: mon, pendentesDeClassificacao: tx.filter(t => !t.category).length };
+  // Mesma regra do dashboard e do resumo do extrato: estorno soma nas
+  // receitas e as despesas ficam brutas.
+  const tx = await load(userId, r); const s = aggregateSummary(tx);
+  const mon = Object.fromEntries(Object.entries(s.byMonth).map(([m, v]) => [m, { receitas: R(v.income), despesas: R(v.expense) }]));
+  return { transacoes: tx.length, receitas: R(s.income), despesas: R(s.expense), saldo: R(s.net), taxaEconomia: s.savingsRate === null ? null : +s.savingsRate.toFixed(3),
+    porCategoria: Object.fromEntries(Object.entries(s.byCat).map(([k, v]) => [k, R(v)])), porMes: mon, pendentesDeClassificacao: tx.filter(t => !t.category).length };
 }
 export async function topExpenses(userId: string, r: Range, limit = 10) {
   const tx = await load(userId, r);
@@ -34,8 +35,8 @@ export async function recurring(userId: string, r: Range) { // mesma descrição
   return [...g].filter(([, e]) => e.months.size >= 2).map(([k, e]) => ({ descricao: k, meses: e.months.size, valorMedio: R(e.total / e.n) })).sort((a, b) => b.valorMedio - a.valorMedio).slice(0, 15);
 }
 export async function simulate(userId: string, category: string, percent: number, r: Range) {
-  const tx = (await load(userId, r)).filter(t => t.type !== 'INCOME' && (t.category ?? 'Pendente') === category);
-  const total = tx.reduce((s, t) => s + exp(t), 0); const months = new Set(tx.map(t => month(t.date))).size || 1; const p = Math.min(Math.max(percent, 0), 100);
+  const tx = (await load(userId, r)).filter(t => t.type === 'EXPENSE' && (t.category ?? 'Pendente') === category);
+  const total = tx.reduce((s, t) => s + t.amountCents, 0); const months = new Set(tx.map(t => month(t.date))).size || 1; const p = Math.min(Math.max(percent, 0), 100);
   return { categoria: category, totalNoPeriodo: R(total), mediaMensal: R(total / months), reducaoPercentual: p, economiaMensalEstimada: R((total / months) * p / 100) };
 }
 const RULES = 'Responda em português do Brasil. Use SOMENTE os dados fornecidos; nunca invente valores, datas ou transações. Não faça julgamentos pessoais; deixe claro quando algo for hipótese. Valores em reais.';

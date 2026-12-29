@@ -36,7 +36,7 @@ export default function Transactions() {
     toast('Movimentação registrada.'); setAdding(false); setNf({ ...nf, description: '', amount: '' }); load(); } catch (e: any) { toast(e.message, false); } finally { setSavingNew(false); } }
   async function similar(t: any) { try { const r = await api(`/api/transactions/${t.id}`, { method: 'PATCH', body: JSON.stringify({ necessity: t.necessity, applyToSimilar: true }) }); toast(r.similarUpdated ? `${r.similarUpdated} movimentações iguais atualizadas.` : 'Não há outras movimentações iguais.'); load(); } catch (e: any) { toast(e.message, false); } }
   const pending = rows?.filter(r => r.status === 'PENDING').length ?? 0;
-  const totals = (rows ?? []).reduce((a, t) => { if (t.type === 'INCOME') a.in += t.amountCents; else if (t.type === 'EXPENSE') a.out += t.amountCents; else if (t.type === 'REFUND') a.out -= t.amountCents; return a; }, { in: 0, out: 0 });
+  const totals = (rows ?? []).reduce((a, t) => { if (t.type === 'INCOME') a.in += t.amountCents; else if (t.type === 'EXPENSE') a.out += t.amountCents; else if (t.type === 'REFUND') a.in += t.amountCents; return a; }, { in: 0, out: 0 });
   const navBtn = 'grid h-9 w-9 place-items-center rounded-full border border-white/10 text-slate-300 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-30';
   return (
     <div className="space-y-5"><div className="flex flex-wrap items-end justify-between gap-3"><header><h1 className="display text-2xl font-bold text-white sm:text-3xl">Movimentações</h1>
@@ -51,7 +51,7 @@ export default function Transactions() {
         <button onClick={() => setMonth(month ? '' : thisMonth())} aria-pressed={!month} className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${!month ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-white/10 text-slate-400 hover:text-white'}`}>Todos os períodos</button>
         {month && month !== thisMonth() && <button onClick={() => setMonth(thisMonth())} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-400 transition-colors hover:text-white">Mês atual</button>}
         <dl className="ml-auto flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <div className="flex items-baseline gap-2"><dt className="text-slate-400">Entradas</dt><dd className="display font-bold text-cyan-300">{brl(totals.in)}</dd></div>
+          <div className="flex items-baseline gap-2"><dt className="text-slate-400">Entradas + estornos</dt><dd className="display font-bold text-cyan-300">{brl(totals.in)}</dd></div>
           <div className="flex items-baseline gap-2"><dt className="text-slate-400">Gastos</dt><dd className="display font-bold text-white">{brl(totals.out)}</dd></div>
           <div className="flex items-baseline gap-2"><dt className="text-slate-400">Sobra</dt><dd className={`display font-bold ${totals.in - totals.out >= 0 ? 'text-cyan-300' : 'text-red-300'}`}>{brl(totals.in - totals.out)}</dd></div>
         </dl>

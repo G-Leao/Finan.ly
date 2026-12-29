@@ -2,6 +2,7 @@ import { Router } from 'express'; import multer from 'multer'; import crypto fro
 import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import { suggest, keyOf, Necessity } from './categorize';
 import { diffFields, revertData, Snapshot } from './history'; import { applyLearned, shouldLearn, Dir } from './learn';
 import { classifyDirections, directionAiEnabled } from './directionAi';
+import { aggregateSummary } from './summary';
 export const api = Router();
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
@@ -133,11 +134,6 @@ api.post('/statements/:id/confirm', async (req, res, next) => { try {
     prisma.transaction.updateMany({ where: { statementId: st.id, userId: uid(req) }, data: { confirmed: true } }), prisma.statement.update({ where: { id: st.id }, data: { status: 'PROCESSED' } })]);
   res.json({ ok: true }); } catch (e) { next(e); } });
 api.get('/summary', async (req, res) => {
-  const qp = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() }).safeParse(req.query); const r = qp.success ? qp.data : {}; // filtro de período // só confirmadas; transferências fora; estornos abatem despesas
+  const qp = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() }).safeParse(req.query); const r = qp.success ? qp.data : {}; // filtro de período // só confirmadas; transferências fora; estornos somam nas entradas, igual ao resumo do extrato
   const tx = await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: { not: 'TRANSFER' }, date: { gte: (r as any).from, lte: (r as any).to } }, select: { date: true, amountCents: true, type: true, category: true, necessity: true } });
-  let income = 0, expense = 0; const byCat: Record<string, number> = {}, byMonth: Record<string, { income: number; expense: number; essential: number; nonEssential: number }> = {}; const nec = { essential: 0, nonEssential: 0, unclassified: 0 };
-  for (const t of tx) { const m = t.date.toISOString().slice(0, 7); const b = (byMonth[m] ??= { income: 0, expense: 0, essential: 0, nonEssential: 0 });
-    if (t.type === 'INCOME') { income += t.amountCents; b.income += t.amountCents; }
-    else { const v = t.type === 'REFUND' ? -t.amountCents : t.amountCents; expense += v; b.expense += v; const c = t.category ?? 'Pendente'; byCat[c] = (byCat[c] ?? 0) + v;
-      if (t.type === 'EXPENSE') { if (t.necessity === 'ESSENTIAL') { nec.essential += v; b.essential += v; } else if (t.necessity === 'NON_ESSENTIAL') { nec.nonEssential += v; b.nonEssential += v; } else nec.unclassified += v; } } }
-  res.json({ income, expense, net: income - expense, savingsRate: income ? (income - expense) / income : null, byCat, byMonth, nec, empty: tx.length === 0 }); });
+  res.json(aggregateSummary(tx)); });
