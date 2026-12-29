@@ -43,6 +43,43 @@ describe('parser genérico', () => {
     expect(pick('15/01/2026 Transferência entre minhas contas - conta poupança -R$ 300,00\n15/01/2026 Transferência entre minhas contas - conta corrente R$ 300,00').map(x => x[0]))
       .toEqual(['TRANSFER', 'TRANSFER']);
   });
+  it('resumo mensal não vira transação e saldo inicial é o primeiro valor da linha', () => {
+    const r = run([
+      'Saldo inicial R$ 1.000,00 Entradas R$ 2.170,00',
+      'Saídas R$ 220,00 Saldo final R$ 2.950,00',
+      'Data Descrição Valor Saldo Tipo',
+      '05/01/2026 PIX RECEBIDO - PAGAMENTO R$ 2.000,00 R$ 3.000,00 Entrada',
+      '16/01/2026 TRANSFERÊNCIA ENVIADA - CONTA PRÓPRIA -R$ 120,00 R$ 2.880,00 Transferência própria',
+      '17/01/2026 TRANSFERÊNCIA RECEBIDA - CONTA PRÓPRIA R$ 120,00 R$ 3.000,00 Transferência própria',
+      '25/01/2026 APLICAÇÃO RDB - RESERVA -R$ 100,00 R$ 2.900,00 Investimento',
+      '26/01/2026 RESGATE RDB - RESERVA R$ 50,00 R$ 2.950,00 Investimento',
+      'Saldo inicial R$ 2.950,00 Entradas R$ 10,00',
+      'Saídas R$ 5,00 Saldo final R$ 2.955,00',
+      'Data Descrição Valor Saldo Tipo',
+      '05/02/2026 PIX RECEBIDO - PAGAMENTO R$ 10,00 R$ 2.960,00 Entrada',
+    ].join('\n'));
+    expect(r.txs.map(x => x.type)).toEqual(['INCOME', 'TRANSFER', 'TRANSFER', 'EXPENSE', 'INCOME', 'INCOME']);
+    expect(r.txs.every(x => !x.uncertain)).toBe(true);
+    expect(r.warnings).toEqual([]);
+  });
+  it('usa a coluna Tipo depois do valor, com despesa, transferência própria e investimento bruto', () => {
+    const r = run([
+      'Data Descrição Valor Tipo',
+      '14/07/2026 Venda de eletrônico usado R$ 480,00 Entrada',
+      '15/07/2026 Aluguel -R$ 950,00 Despesa',
+      '16/07/2026 Acerto comigo mesmo R$ 300,00 Transferência própria',
+      '17/07/2026 Aplicação RDB -R$ 100,00 Investimento',
+      '18/07/2026 Resgate RDB R$ 40,00 Investimento',
+    ].join('\n'));
+    expect(r.txs.map(x => [x.type, x.description])).toEqual([
+      ['INCOME', 'Venda de eletrônico usado'],
+      ['EXPENSE', 'Aluguel'],
+      ['TRANSFER', 'Acerto comigo mesmo'],
+      ['EXPENSE', 'Aplicação RDB'],
+      ['INCOME', 'Resgate RDB'],
+    ]);
+    expect(r.warnings).toEqual([]);
+  });
   it('estorno genérico segue a evidência forte do saldo', () => {
     expect(pick('Extrato Banco Exemplo\n01/09/2025 SALDO ANTERIOR 1.000,00\n02/09/2025 ESTORNO LOJA ABC 50,00 1.050,00\n03/09/2025 ESTORNO PLATAFORMA 70,00 980,00').map(x => x[0]))
       .toEqual(['REFUND', 'EXPENSE']);
