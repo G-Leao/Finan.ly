@@ -38,9 +38,12 @@ test('cadastro com nome de usuário já usado mostra o aviso e não entra', asyn
   await page.getByLabel('Nome de usuário', { exact: true }).fill('gustavo');
   await page.getByLabel('E-mail').fill('outra-pessoa@exemplo.dev');
   await page.getByLabel('Senha', { exact: true }).fill('senha-ficticia');
+  await page.locator('#aceite-legal').check();
   await page.getByRole('button', { name: 'Criar conta' }).click();
 
   await expect(page.getByRole('alert')).toContainText('Este nome de usuário já está em uso. Escolha outro.');
   expect(corpo.username).toBe('gustavo');
   expect(corpo.email).toBe('outra-pessoa@exemplo.dev');
+  expect(corpo.acceptedTerms).toBe(true);
+  expect(corpo.termsVersion).toBe('2026-12-29');
 });
