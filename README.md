@@ -15,7 +15,7 @@
 
 ### [Acessar o Finanly →](https://finan-ly.vercel.app)
 
-[Funcionalidades](#funcionalidades) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [API](#api) · [Roadmap](#roadmap)
+[Funcionalidades](#funcionalidades) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [API](#api) · [Privacidade e termos](#privacidade-e-termos) · [Roadmap](#roadmap)
 
 </div>
 
@@ -29,7 +29,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 
 "Não essencial" não é julgamento de lazer: é só uma forma de enxergar as próprias escolhas.
 
-> **Status honesto:** em desenvolvimento ativo. Importe o extrato em PDF do seu banco e confira a leitura na tela de revisão. Há um leitor dedicado ao Nubank e um leitor genérico para outros bancos. O PDF precisa ter **texto selecionável**: imagens digitalizadas não são lidas. A IA de direção é opcional e só funciona com `GEMINI_API_KEY` configurada no servidor.
+> **Status honesto:** em desenvolvimento ativo. Importe o extrato em PDF do seu banco e confira a leitura na tela de revisão. Há um leitor dedicado ao Nubank e um leitor genérico para outros bancos. O PDF precisa ter **texto selecionável**: imagens digitalizadas não são lidas. A IA é opcional e só funciona com `GEMINI_API_KEY` ou `OPENAI_API_KEY` configurada no servidor, com Gemini primeiro e OpenAI como reserva.
 
 ## Funcionalidades
 
@@ -53,7 +53,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - **Comparar** períodos lado a lado.
 
 ### IA (opcional)
-- **Análise** e **chat financeiro** via Gemini (`gemini-3.5-flash-lite` por padrão) ou OpenAI (`gpt-4o-mini`): a IA só recebe dados resumidos já validados e calculados pelo backend, ela não inventa números nem altera valores. A análise avalia **cada entrada e saída** com os padrões que o app já calcula (recorrência, essencialidade, categoria e peso nas entradas), fecha com uma **avaliação geral** do conjunto e completa com avaliação padrão qualquer lançamento que o modelo omitir. A resposta é normalizada no servidor e na tela, então um formato inesperado do modelo não quebra a página.
+- **Análise** e **chat financeiro** com Gemini primeiro (`gemini-3.5-flash-lite` por padrão) e OpenAI como reserva (`gpt-4o-mini`): conforme o recurso, a IA recebe descrições curtas, totais, categorias, maiores despesas com data e valor, recorrentes, até 200 lançamentos resumidos, a pergunta e o histórico recente do chat. Ela pode errar na interpretação, então a tela pede conferência e ela não altera os valores guardados. A análise avalia **cada entrada e saída** com os padrões que o app já calcula (recorrência, essencialidade, categoria e peso nas entradas), fecha com uma **avaliação geral** do conjunto e completa com avaliação padrão qualquer lançamento que o modelo omitir. A resposta é normalizada no servidor e na tela, então um formato inesperado do modelo não quebra a página.
 - **Classificação por IA** das movimentações pendentes.
 - Sem `GEMINI_API_KEY` e sem `OPENAI_API_KEY`, os endpoints de IA respondem erro 503 com a explicação na tela e o restante do app funciona normalmente.
 
@@ -61,7 +61,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - Cadastro com **nome de usuário único** e login pelo nome de usuário ou pelo e-mail, sempre com a senha. O nome é único sem diferenciar maiúsculas de minúsculas, garantido por índice único no banco sobre a versão em minúsculas: se uma conta é Gustavo, ninguém mais registra gustavo nem GUSTAVO. Contas antigas continuam entrando pelo e-mail, herdam o nome simples que já usavam no aplicativo quando ele é único e, nos demais casos, escolhem o nome uma única vez em **Privacidade**.
 - Cadastro e login com **JWT** (HS256, expira em 12h), senha com **bcrypt** (custo 12), validação com **Zod**, **Helmet**, CORS restrito e limite de tentativas (login e IA).
 - **Isolamento por usuário:** cada conta só enxerga os próprios dados.
-- **LGPD:** em **Privacidade**, exportação de todos os seus dados e exclusão total da conta (cascata no banco).
+- **Privacidade e termos:** página pública de [Privacidade](https://finan-ly.vercel.app/privacidade) e [Termos de Uso](https://finan-ly.vercel.app/termos) acessível antes do login, aceite obrigatório com data e versão no cadastro, conta antiga podendo aceitar a versão atual em **Privacidade**, exportação completa em JSON incluindo o registro de aceite, CSV de movimentações e exclusão total da conta em cascata no banco.
 - **PWA instalável** (manifest + service worker em produção) para a tela inicial do celular ou do computador; navegação adaptada ao celular, com menu inferior.
 
 ## Como funciona
@@ -86,7 +86,7 @@ flowchart LR
 | Frontend | React 18, TypeScript 5, Vite 5, Tailwind CSS 3, Recharts, Lucide |
 | Backend | Node.js 20, Express 4, TypeScript 5, Zod, Multer, pdf-parse, Helmet, express-rate-limit, bcryptjs, jsonwebtoken |
 | Banco | PostgreSQL via Prisma 5 (schema + migrations) |
-| IA (opcional) | Gemini ou OpenAI, com dados resumidos calculados pelo backend |
+| IA (opcional) | Gemini primeiro e OpenAI como reserva, com os recortes descritos na política de privacidade |
 | Testes/CI | Vitest (parser e categorização); GitHub Actions (lint, build e testes do backend; lint, build e ponta a ponta do frontend) |
 | Deploy | Frontend na Vercel, backend no Render (`render.yaml`), banco no Neon, ver [`DEPLOY.md`](DEPLOY.md) |
 
@@ -100,15 +100,15 @@ flowchart TB
     subgraph Servidor
       API[Express + TypeScript<br/>JWT, limites, validação Zod]
       P[Parsers de PDF<br/>Nubank + genérico]
-      AI[Serviço de IA<br/>dados minimizados]
+      AI[Serviço de IA<br/>recortes descritos na política]
     end
     DB[(PostgreSQL<br/>via Prisma)]
-    O[OpenAI]
+    O[Gemini e OpenAI]
     W -->|REST + JWT| API
     API --> P
     API --> DB
     API --> AI
-    AI -->|apenas resumos| O
+    AI -->|recortes descritos na política| O
 ```
 
 **Parsers:** o do Nubank é dedicado; o genérico é o último recurso. Para um novo parser, implemente `BankParser` em `backend/src/pdf` e registre em `PARSERS`, antes do genérico. Os dados já são gravados em um formato padronizado de transação (origem `PDF`, `MANUAL` ou `OPEN_FINANCE` no schema), pensado para receber outras fontes no futuro.
@@ -130,14 +130,15 @@ flowchart TB
 │       ├── categorize.ts  sugestão de categoria e essencialidade
 │       ├── rules.ts       regras do usuário
 │       ├── goals.ts       metas, comparação e insights
-│       ├── account.ts     exportar e excluir dados (LGPD)
+│       ├── account.ts     conta, aceite, exportar e excluir dados
+│       ├── legal.ts       versão e validação do aceite de privacidade e termos
 │       └── inspect.ts     CLI para inspecionar a leitura de um PDF
 ├── frontend/
 │   ├── public/            manifest, service worker e ícones (PWA)
 │   └── src/
 │       ├── pages/         Login, Dashboard, Statements, Review,
 │       │                  Transactions, Analysis, Chat, Goals,
-│       │                  Compare, Rules, Privacy
+│       │                  Compare, Rules, Privacy, Legal
 │       ├── components/    componentes de UI compartilhados
 │       └── api.ts         cliente da API (token + VITE_API_URL)
 ├── .github/workflows/ci.yml
@@ -170,7 +171,8 @@ Autenticação por `Authorization: Bearer <JWT>` em tudo que está sob `/api`.
 | `GET/POST/DELETE /api/rules` | Regras do usuário |
 | `POST /api/ai/analysis` · `POST /api/ai/chat` · `POST /api/ai/categorize` | IA (requer `GEMINI_API_KEY` ou `OPENAI_API_KEY`) |
 | `GET /api/me` · `POST /api/me/username` | Dados da conta / definir o nome de usuário uma única vez |
-| `GET /api/me/export` · `DELETE /api/me` | Exportar dados / excluir conta (LGPD) |
+| `POST /api/me/legal-acceptance` | Registrar aceite da versão atual de privacidade e termos |
+| `GET /api/me/export` · `DELETE /api/me` | Exportar dados com o registro de aceite / excluir conta |
 
 ## Como rodar
 
@@ -204,9 +206,9 @@ Backend (`backend/.env`, a partir de `backend/.env.example`):
 | `JWT_SECRET` | Segredo do login (use 32+ caracteres) |
 | `CORS_ORIGIN` | Endereço(s) do frontend permitidos (separados por vírgula) |
 | `PORT` | Porta da API (padrão `3333`) |
-| `OPENAI_API_KEY` | Opcional: ativa análise, chat e classificação por IA |
+| `OPENAI_API_KEY` | Opcional: reserva da IA quando o Gemini não está configurado ou falha de forma transitória |
 | `OPENAI_MODEL` | Opcional: modelo usado (padrão `gpt-4o-mini`) |
-| `GEMINI_API_KEY` | Opcional: ativa a sugestão de entrada ou saída com IA nas linhas ambíguas da importação. Sem a chave, valem as regras locais e a revisão manual |
+| `GEMINI_API_KEY` | Opcional: provedor principal da IA, incluindo direção nas linhas ambíguas, análise, chat e classificação. Sem nenhuma chave de IA, valem as regras locais e a revisão manual |
 | `GEMINI_MODEL` | Opcional: modelo usado na direção com IA (padrão `gemini-3.5-flash-lite`) |
 | `TRUST_PROXY` | `1` quando o backend roda atrás de proxy (ex.: Render) |
 
@@ -233,12 +235,17 @@ O `.env` nunca vai para o Git.
 | backend | `DEMO_ENABLED=1` no `.env` | Liga o botão Ver demonstração: conta demo isolada, só com dados fictícios recriados a cada acesso e teto menor de IA |
 | frontend | `npm run test:e2e` | Teste de ponta a ponta (Playwright): entrar, importar extrato fictício e ver o painel, com a API simulada e dados fictícios. Antes da primeira vez, rode `npx playwright install chromium` |
 
-## Privacidade
+## Privacidade e termos
 
-- O PDF é lido em memória, as movimentações são registradas e o arquivo é descartado.
-- Cada conta só enxerga os próprios dados; senhas são guardadas com hash bcrypt.
-- A IA recebe apenas totais e descrições resumidas.
-- Em **Privacidade**, você baixa uma cópia dos seus dados ou apaga a conta de vez.
+Eu publico a [Política de Privacidade](https://finan-ly.vercel.app/privacidade) e os [Termos de Uso](https://finan-ly.vercel.app/termos) na página pública do Finanly, acessível antes do login e reaproveitada na tela **Privacidade** de quem já entrou. O cadastro novo exige aceite da versão atual e eu registro data e versão no banco. Conta criada antes desse registro continua funcionando e pode aceitar a versão atual em **Privacidade**.
+
+- O arquivo PDF fica só na memória durante a leitura e não é guardado. As movimentações lidas e os metadados do extrato, incluindo nome do arquivo, banco, páginas e hash SHA-256, ficam guardados na conta até a exclusão do extrato ou da conta, porque o painel precisa deles nas próximas visitas.
+- Cada conta só enxerga os próprios dados. Senha somente como hash bcrypt com custo 12 e sessão JWT de 12 horas guardada no armazenamento local do navegador. A demonstração é isolada, usa dados fictícios e tem sessão de 2 horas.
+- A IA é opcional, com Gemini primeiro e OpenAI como reserva, e só quando configurada e acionada. Na direção da importação ela recebe descrições curtas e o palpite local, sem valores e sem datas. Na classificação pendente, identificador interno e descrição curta. Na análise, período, totais, categorias, meses, maiores despesas com data, descrição e valor, recorrentes e até 200 lançamentos resumidos. No chat, a pergunta, o histórico recente e contexto resumido, ou ferramentas equivalentes na OpenAI. Nunca recebe o PDF nem a senha. Ela pode errar e não é aconselhamento financeiro.
+- Operadores da operação atual: Vercel na interface, Render na API, Neon no banco PostgreSQL, Google Gemini e OpenAI quando a IA é acionada e Google Fonts nas fontes da página. Planos gratuitos podem dormir e limites dos provedores podem afetar a disponibilidade. Backup e restauração dependem do plano do Neon, sem promessa de backup automatizado próprio.
+- Sem cookies de publicidade nem analytics no código. O cache do aplicativo instalável guarda só arquivos estáticos e nunca respostas de `/api` ou `/auth`.
+- Em **Privacidade**, você baixa a exportação completa em JSON, incluindo o registro de aceite, e exclui a conta em cascata. Em **Movimentações**, você exporta CSV. Contato de privacidade: Dev.g.leao@gmail.com.
+- Hoje não há cobrança, assinatura, publicidade ou venda de dados. Se isso mudar, política e termos mudam antes, com aviso prévio. Eu não afirmo auditoria externa nem conformidade total com a LGPD.
 
 ## Roadmap
 
@@ -248,7 +255,7 @@ O `.env` nunca vai para o Git.
 - [x] Regras próprias, metas e comparação de períodos
 - [x] Cadastro manual e exportação CSV de movimentações
 - [x] Análise e chat com IA
-- [x] LGPD, CI, deploy e PWA
+- [x] Privacidade, termos, exportação e exclusão de dados, CI, deploy e PWA
 - [x] Leitor genérico para outros bancos
 - [ ] Fatura de cartão e parcelas
 - [ ] Validação e parsers dedicados para outros bancos

@@ -51,6 +51,10 @@ model User {
   usernameLower String?      @unique
   name         String
   passwordHash String
+  // Aceite da Política de Privacidade e dos Termos de Uso. Anulável para
+  // contas criadas antes deste registro continuarem funcionando.
+  termsAcceptedAt DateTime?
+  termsVersion   String?
   createdAt    DateTime      @default(now())
   statements   Statement[]
   transactions Transaction[]

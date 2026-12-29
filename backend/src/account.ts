@@ -6,6 +6,7 @@ import { usernameTaken } from './auth';
 import {
   USERNAME_HINT, USERNAME_TAKEN, uniqueViolationField, usernameLower, usernameSchema,
 } from './username';
+import { LEGAL_ACCEPTANCE_SELECT, LEGAL_VERSION, recordLegalAcceptance } from './legal';
 
 export const accountApi = Router();
 const uid = (r: any): string => r.userId;
@@ -14,10 +15,10 @@ accountApi.get('/me', async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: uid(req) },
-      select: { id: true, email: true, username: true, name: true, createdAt: true },
+      select: { id: true, email: true, username: true, name: true, createdAt: true, ...LEGAL_ACCEPTANCE_SELECT },
     });
     if (!user) return res.status(404).json({ error: 'Conta não encontrada.' });
-    res.json(user);
+    res.json({ ...user, currentTermsVersion: LEGAL_VERSION, isDemo: (req as any).demo === true });
   } catch (e) { next(e); }
 });
 
@@ -49,10 +50,27 @@ accountApi.post('/me/username', async (req, res, next) => {
   }
 });
 
+// Conta criada antes do registro de aceite pode aceitar a versão atual aqui.
+// A demo usa dados fictícios compartilhados e não registra aceite.
+accountApi.post('/me/legal-acceptance', async (req, res, next) => {
+  try {
+    if ((req as any).demo === true) {
+      return res.status(403).json({ error: 'A conta de demonstração usa dados fictícios e não precisa registrar aceite.' });
+    }
+    const result = await recordLegalAcceptance<{ termsAcceptedAt: Date | null; termsVersion: string | null }>(req.body, data => prisma.user.update({
+      where: { id: uid(req) },
+      data,
+      select: { ...LEGAL_ACCEPTANCE_SELECT },
+    }));
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    res.json({ ...result.saved, currentTermsVersion: LEGAL_VERSION });
+  } catch (e) { next(e); }
+});
+
 accountApi.get('/me/export', async (req, res, next) => { try { // LGPD: cópia de todos os dados do usuário
   const userId = uid(req);
   const [user, statements, transactions, goals, rules, edits, directionRules] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, username: true, name: true, createdAt: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, username: true, name: true, createdAt: true, ...LEGAL_ACCEPTANCE_SELECT } }),
     prisma.statement.findMany({ where: { userId }, select: { id: true, fileName: true, bank: true, pages: true, status: true, txCount: true, createdAt: true } }),
     prisma.transaction.findMany({ where: { userId }, orderBy: { date: 'asc' } }), prisma.goal.findMany({ where: { userId } }), prisma.preference.findMany({ where: { userId } }), prisma.transactionEdit.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }), prisma.directionPref.findMany({ where: { userId } })]);
   res.setHeader('Content-Disposition', 'attachment; filename="finanly-meus-dados.json"');

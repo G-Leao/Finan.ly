@@ -13,6 +13,7 @@ import Compare from './pages/Compare';
 import Review from './pages/Review';
 import Rules from './pages/Rules';
 import Privacy from './pages/Privacy';
+import LegalPage from './pages/Legal';
 
 const NAV = [
   { k: 'dash', label: 'Visão geral', short: 'Início', Icon: LayoutDashboard },
@@ -43,6 +44,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', h);
   }, [more]);
 
+  // Página pública de privacidade e termos, acessível antes do login e
+  // também com a sessão aberta, para o link poder ser compartilhado.
+  const legalSection = window.location.pathname === '/termos' ? 'termos'
+    : window.location.pathname === '/privacidade' ? 'privacidade' : null;
+  if (legalSection) return <LegalPage section={legalSection} />;
   if (!authed) return <><ToastHost /><Login onDone={() => setAuthed(true)} /></>;
   const inMore = !PRIMARY.includes(page);
 

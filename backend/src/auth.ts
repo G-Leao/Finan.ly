@@ -8,6 +8,7 @@ import {
   USERNAME_HINT, USERNAME_TAKEN, loginKind, uniqueViolationField,
   usernameLower, usernameSchema,
 } from './username';
+import { parseLegalAcceptance } from './legal';
 
 const secret = process.env.JWT_SECRET ?? '';
 if (secret.length < 32) throw new Error('JWT_SECRET ausente ou curto (mín. 32 caracteres)');
@@ -59,6 +60,8 @@ router.post('/register', async (req, res, next) => {
     const p = reg.safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: friendly(p.error, 'register') });
     const b = p.data;
+    const acceptance = parseLegalAcceptance(req.body);
+    if (!acceptance.ok) return res.status(400).json({ error: acceptance.error });
     if (await usernameTaken(b.username)) return res.status(409).json({ error: USERNAME_TAKEN });
     if (await prisma.user.findUnique({ where: { email: b.email } })) return res.status(409).json({ error: 'Este e-mail já tem conta. Use "Entrar".' });
     const u = await prisma.user.create({
@@ -68,6 +71,7 @@ router.post('/register', async (req, res, next) => {
         email: b.email,
         name: b.name || b.username,
         passwordHash: await bcrypt.hash(b.password, 12),
+        ...acceptance.data,
       },
     });
     res.status(201).json({ token: sign(u.id) });

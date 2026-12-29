@@ -2,6 +2,7 @@ import { useEffect, useState, FormEvent } from 'react';
 import { Eye, EyeOff, FileText, Brain, ShieldCheck, Loader2, Play } from 'lucide-react';
 import { api, token } from '../api';
 import { Logo, LogoMark } from '../components/ui';
+import { LEGAL_VERSION } from './Legal';
 
 // Painel vivo acima do formulário: a marca flutuando sobre a linha do gráfico
 // se desenhando, para a tela não ficar estática no celular nem no computador.
@@ -26,7 +27,7 @@ function LoginArt() {
 const FEATS: [typeof FileText, string, string][] = [
   [FileText, 'Importe vários extratos de uma vez', 'Arraste os PDFs e o Finanly lê cada movimentação.'],
   [Brain, 'Entenda para onde o dinheiro vai', 'Análises e respostas baseadas só nos seus dados.'],
-  [ShieldCheck, 'Seus dados ficam só seus', 'Isolados por conta, com exclusão quando você quiser.'],
+  [ShieldCheck, 'Privacidade explicada', 'Veja o que fica guardado, o que a IA recebe e como apagar sua conta.'],
 ];
 
 export default function Login({ onDone }: { onDone: () => void }) {
@@ -36,6 +37,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [accepted, setAccepted] = useState(false);
 
   useEffect(() => { // o servidor gratuito dorme: avisa quando a resposta demora
     if (!busy) { setSlow(false); return; }
@@ -44,11 +46,16 @@ export default function Login({ onDone }: { onDone: () => void }) {
   }, [busy]);
 
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
+    e.preventDefault();
+    if (mode === 'register' && !accepted) {
+      setErr('Leia e aceite a Política de Privacidade e os Termos de Uso para criar a conta.');
+      return;
+    }
+    setBusy(true); setErr('');
     try {
       const body = mode === 'login'
         ? { identifier: f.identifier.trim(), password: f.password }
-        : { username: f.username.trim(), email: f.email, password: f.password, name: f.name.trim() || undefined };
+        : { username: f.username.trim(), email: f.email, password: f.password, name: f.name.trim() || undefined, acceptedTerms: accepted, termsVersion: LEGAL_VERSION };
       const r = await api<{ token: string }>(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(body) });
       token.set(r.token); onDone();
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
@@ -84,7 +91,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
             </li>))}
           </ul>
         </div>
-        <p className="text-xs text-slate-500">Feito para a LGPD: seus dados, suas regras.</p>
+        <p className="text-xs text-slate-500">Privacidade e termos explicados antes do cadastro, sem promessa falsa.</p>
       </section>
 
       <section className="flex flex-col items-center justify-center p-5">
@@ -113,6 +120,18 @@ export default function Login({ onDone }: { onDone: () => void }) {
             <input className="input pr-11" type={show ? 'text' : 'password'} placeholder={mode === 'login' ? 'Senha' : 'Senha (mín. 8 caracteres)'} aria-label="Senha" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required value={f.password} onChange={e => setF({ ...f, password: e.target.value })} />
             <button type="button" aria-label={show ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShow(!show)} className="absolute right-3 top-3 text-slate-500 hover:text-slate-200">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
+          {mode === 'register' && (
+            <div className="flex items-start gap-2.5 text-sm leading-6 text-slate-300">
+              <input id="aceite-legal" type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-cyan-400" checked={accepted} onChange={e => setAccepted(e.target.checked)} />
+              <p>
+                <label htmlFor="aceite-legal">Li e aceito a </label>
+                <a className="font-medium text-cyan-300 underline-offset-2 hover:underline" href="/privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>
+                {' e os '}
+                <a className="font-medium text-cyan-300 underline-offset-2 hover:underline" href="/termos" target="_blank" rel="noreferrer">Termos de Uso</a>
+                <label htmlFor="aceite-legal"> do Finanly, versão {LEGAL_VERSION}.</label>
+              </p>
+            </div>
+          )}
           {err && (
             <div role="alert" className="space-y-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">
               <p>{err}</p>
@@ -125,6 +144,11 @@ export default function Login({ onDone }: { onDone: () => void }) {
           <p className="text-center text-xs text-slate-500">Conta demo com dados fictícios, isolada dos dados reais.</p>
           {slow && <p className="text-center text-xs text-slate-400">Acordando o servidor, pode levar até 1 minuto na primeira vez…</p>}
           <button type="button" className="w-full text-sm text-slate-400 transition-colors hover:text-cyan-400" onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta'}</button>
+          <p className="text-center text-xs leading-5 text-slate-500">
+            <a className="text-slate-400 underline-offset-2 hover:text-cyan-300 hover:underline" href="/privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>
+            {' · '}
+            <a className="text-slate-400 underline-offset-2 hover:text-cyan-300 hover:underline" href="/termos" target="_blank" rel="noreferrer">Termos de Uso</a>
+          </p>
         </form>
       </section>
     </div>
