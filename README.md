@@ -3,6 +3,7 @@
 <img src="assets/banner.svg" alt="Finanly" width="100%"/>
 
 [![CI](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml/badge.svg)](https://github.com/G-Leao/Finan.ly/actions/workflows/ci.yml)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-0b1f4a)
 ![React](https://img.shields.io/badge/React-18-0b1f4a?logo=react&logoColor=22d3ee)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-0b1f4a?logo=typescript&logoColor=3b82f6)
 ![Node](https://img.shields.io/badge/Node.js-20-0b1f4a?logo=nodedotjs&logoColor=22d3ee)
