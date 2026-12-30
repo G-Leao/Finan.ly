@@ -41,6 +41,7 @@ Você envia um ou vários extratos bancários em PDF e ele lê cada movimentaç�
 - Quando não dá para saber a direção, a linha fica como **"Conferir"** em vez de virar chute; valores a partir de R$ 20 pedem confirmação de entrada ou saída na revisão.
 - **Bloqueio de duplicados:** hash do arquivo por usuário e impressão digital por transação evitam importar o mesmo extrato/lançamento duas vezes.
 - **Tela de revisão antes de contabilizar**, com classificação em lote, preenchimento automático das despesas pequenas ainda sem classificação e confirmação em transação atômica.
+- **Atualizar extrato sem reimportar tudo:** importou o mês ainda aberto e depois pegou o PDF do mês fechado? O botão **Atualizar** compara o PDF novo com o extrato já importado e mostra só a diferença em uma prévia, sem gravar nada: linhas novas entram, linhas corrigidas são atualizadas preservando categoria, classificação e edições já feitas, linhas que sumiram do mês saem e o resto fica como está. Confirmar aplica a diferença em uma transação. Linha de outro mês nunca sai por essa atualização, direção corrigida por você não é sobrescrita e o PDF continua só em memória.
 - **Exclusão de extrato** (remove também as movimentações dele, em cascata).
 
 ### Organização
@@ -162,6 +163,8 @@ Autenticação por `Authorization: Bearer <JWT>` em tudo que está sob `/api`.
 | `POST /api/statements` | Upload de PDFs (campo `files`) |
 | `GET /api/statements` · `DELETE /api/statements/:id` | Listar / excluir extratos |
 | `GET /api/statements/:id/review` | Dados da tela de revisão |
+| `POST /api/statements/:id/update/preview` | Prévia da atualização do extrato com um PDF novo (campo `file`), sem gravar nada |
+| `POST /api/statements/:id/update/apply` | Aplica só a diferença do PDF novo (campo `file`) em uma transação |
 | `POST /api/statements/:id/auto-fill` | Classifica despesas pequenas pendentes |
 | `POST /api/statements/:id/confirm` | Confirma a revisão |
 | `GET /api/transactions` · `POST /api/transactions` | Listar (com filtros) / cadastrar manual |
@@ -261,7 +264,7 @@ Eu publico a [Política de Privacidade](https://finan-ly.vercel.app/privacidade)
 - [ ] Fatura de cartão e parcelas
 - [ ] Validação e parsers dedicados para outros bancos
 - [ ] Importação de OFX e CSV
-- [ ] Reprocessar extrato
+- [x] Atualizar extrato com o PDF do mês fechado, conferindo só a diferença
 - [ ] Relatório em PDF e resumo mensal por IA
 - [ ] Detecção de recorrências com aviso de aumento de preço
 
