@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { diffStatement, ExistingTx, IncomingTx } from './statementUpdate';
+import { Dir } from './learn';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 let seq = 0;
 const fp = (date: string, amountCents: number, description: string, n = 1) => `${date}|${amountCents}|${description.toLowerCase()}|${n}`;
-const ex = (date: string, amountCents: number, description: string, type = 'EXPENSE', extra: Partial<ExistingTx> = {}): ExistingTx => ({
+const ex = (date: string, amountCents: number, description: string, type: Dir = 'EXPENSE', extra: Partial<ExistingTx> = {}): ExistingTx => ({
   id: `e${++seq}`, date: d(date), description, amountCents, type, category: 'Outros', necessity: type === 'EXPENSE' ? 'NON_ESSENTIAL' : null,
   fingerprint: fp(date, amountCents, description), directionReason: 'seção do PDF', ...extra });
-const inc = (date: string, amountCents: number, description: string, type = 'EXPENSE', extra: Partial<IncomingTx> = {}): IncomingTx => ({
+const inc = (date: string, amountCents: number, description: string, type: Dir = 'EXPENSE', extra: Partial<IncomingTx> = {}): IncomingTx => ({
+  userId: 'u1', bank: 'Nubank',
   date: d(date), description, amountCents, type, category: 'Outros', necessity: type === 'EXPENSE' ? 'NON_ESSENTIAL' : null,
   status: 'PENDING', page: 1, uncertain: false, confidence: 'HIGH', directionReason: 'seção do PDF',
   fingerprint: fp(date, amountCents, description), ...extra });

@@ -3,17 +3,20 @@
 // e separa só o que mudou. Nada aqui grava no banco: a rota mostra a prévia,
 // a pessoa confirma e só então a diferença é aplicada numa transação.
 // O PDF continua só em memória, como na importação.
-import { keyOf } from './categorize';
+import { keyOf, Necessity } from './categorize';
+import { Dir } from './learn';
+import { Confidence } from './pdf/confidence';
 
 export interface ExistingTx {
-  id: string; date: Date; description: string; amountCents: number; type: string;
-  category: string | null; necessity: string | null; fingerprint: string;
-  directionReason?: string | null; uncertain?: boolean; confidence?: string | null; page?: number | null;
+  id: string; date: Date; description: string; amountCents: number; type: Dir;
+  category: string | null; necessity: Necessity | null; fingerprint: string;
+  directionReason?: string | null; uncertain?: boolean; confidence?: Confidence | null; page?: number | null;
 }
 export interface IncomingTx {
-  date: Date; description: string; amountCents: number; type: string;
-  category: string | null; necessity: string | null; status: string; page: number;
-  uncertain: boolean; confidence: string; directionReason: string; fingerprint: string;
+  userId: string; bank: string;
+  date: Date; description: string; amountCents: number; type: Dir;
+  category: string | null; necessity: Necessity | null; status: 'CLASSIFIED' | 'PENDING'; page: number;
+  uncertain: boolean; confidence: Confidence; directionReason: string; fingerprint: string;
 }
 export interface ChangedTx { existing: ExistingTx; incoming: IncomingTx; fields: string[] }
 export interface StatementDiff {
