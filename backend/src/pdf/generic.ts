@@ -135,7 +135,8 @@ export const generic: BankParser = {
       }
       const refund = refundKind(clean);
       if (!card && refund && (!dir || reason === 'palavra-chave')) { dir = refundDirection(refund); reason = 'palavra-chave'; }
-      if (!card && INVEST_TITLE.test(clean) && (!dir || reason === 'palavra-chave' || reason === 'seção do PDF')) {
+      // A seção do PDF vence o título: "Resgate de empréstimo" na seção de saídas é saída, não entrada.
+      if (!card && INVEST_TITLE.test(clean) && (!dir || reason === 'palavra-chave')) {
         dir = /^resgate/i.test(clean) ? 'IN' : 'OUT'; reason = 'palavra-chave';
       }
       if (!reason && tipo?.transfer) reason = 'coluna tipo';
