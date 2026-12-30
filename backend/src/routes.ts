@@ -3,6 +3,7 @@ import { prisma } from './db'; import { parsePdf } from './pdf/parser'; import {
 import { diffFields, revertData, Snapshot } from './history'; import { applyLearned, shouldLearn, Dir } from './learn';
 import { classifyDirections, directionAiEnabled } from './directionAi';
 import { aggregateSummary } from './summary';
+import { diffStatement } from './statementUpdate';
 export const api = Router();
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
@@ -33,33 +34,38 @@ async function applyChange(userId: string, cur: any, b: Change) { // só despesa
       .filter((t: any) => keyOf(t.description) === key);
     for (const t of same) await editTx(userId, t, { category, necessity, status: 'CLASSIFIED' }); }
   return up; }
+// Prepara as linhas lidas do PDF do mesmo jeito na importação e na
+// atualização de extrato: direção aprendida, IA só onde falta evidência forte
+// (sem chave ou com falha, vale a regra local) e sugestão de categoria.
+async function prepareRows(userId: string, bank: string, txs: Awaited<ReturnType<typeof parsePdf>>['txs']) {
+  const dirPrefs = new Map<string, Dir>((await prisma.directionPref.findMany({ where: { userId } })).map((p: { key: string; type: string }) => [p.key, p.type as Dir]));
+  const prefs = new Map<string, { category: string | null; necessity: Necessity | null }>((await prisma.preference.findMany({ where: { userId } })).map((p: any) => [p.key, { category: p.category, necessity: p.necessity as Necessity | null }]));
+  const seen = new Map<string, number>();
+  const learned = txs.map(t => applyLearned({ type: t.type, uncertain: !!t.uncertain, reason: t.reason }, dirPrefs.get(keyOf(t.description))));
+  const aiDirs = await classifyDirections(txs.flatMap((t, i) => {
+    const rd = learned[i];
+    return (rd.uncertain || rd.directionReason === 'palavra-chave') && (rd.type === 'INCOME' || rd.type === 'EXPENSE')
+      ? [{ key: keyOf(t.description), description: t.description, guess: rd.type }] : [];
+  }));
+  let aiApplied = 0;
+  const rows = txs.map((t, i) => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
+    const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
+    const ai = aiDirs.get(keyOf(t.description));
+    const rd = ai ? (aiApplied++, { type: ai, uncertain: false, confidence: 'MEDIUM' as const, directionReason: 'IA' }) : learned[i];
+    const s = suggest(t.description, rd.type, prefs);
+    return { userId, bank, date: t.date, description: t.description, amountCents: t.amountCents, type: rd.type, category: s.category, necessity: s.necessity,
+      status: (s.source === 'user' || s.source === 'rule') && !rd.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: rd.uncertain, confidence: rd.confidence, directionReason: rd.directionReason, confirmed: false,
+      fingerprint: crypto.createHash('sha256').update(`${userId}|${base}|${n}`).digest('hex') }; });
+  return { rows, aiApplied }; }
 api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
   const files = (req.files as Express.Multer.File[]) ?? []; const results = [];
-  const dirPrefs = new Map<string, Dir>((await prisma.directionPref.findMany({ where: { userId: uid(req) } })).map((p: { key: string; type: string }) => [p.key, p.type as Dir]));
-  const prefs = new Map<string, { category: string | null; necessity: Necessity | null }>((await prisma.preference.findMany({ where: { userId: uid(req) } })).map((p: any) => [p.key, { category: p.category, necessity: p.necessity as Necessity | null }]));
   for (const f of files) { // nada vai ao dashboard: tudo entra como "em revisão" até o usuário confirmar
     let logError = true;
     try {
       const fileHash = crypto.createHash('sha256').update(f.buffer).digest('hex');
       if (await prisma.statement.findFirst({ where: { userId: uid(req), fileHash } })) { logError = false; throw new Error('Este arquivo já foi importado'); }
-      const { bank, pages, txs, warnings } = await parsePdf(f.buffer); const seen = new Map<string, number>();
-      const learned = txs.map(t => applyLearned({ type: t.type, uncertain: !!t.uncertain, reason: t.reason }, dirPrefs.get(keyOf(t.description))));
-      // IA só onde falta evidência forte. Sem chave ou com falha, o mapa volta vazio
-      // e vale a regra local com revisão manual, sem travar a importação.
-      const aiDirs = await classifyDirections(txs.flatMap((t, i) => {
-        const rd = learned[i];
-        return (rd.uncertain || rd.directionReason === 'palavra-chave') && (rd.type === 'INCOME' || rd.type === 'EXPENSE')
-          ? [{ key: keyOf(t.description), description: t.description, guess: rd.type }] : [];
-      }));
-      let aiApplied = 0;
-      const rows = txs.map((t, i) => { const base = `${t.date.toISOString()}|${t.amountCents}|${t.description.toLowerCase()}`;
-        const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
-        const ai = aiDirs.get(keyOf(t.description));
-        const rd = ai ? (aiApplied++, { type: ai, uncertain: false, confidence: 'MEDIUM' as const, directionReason: 'IA' }) : learned[i];
-        const s = suggest(t.description, rd.type, prefs);
-        return { userId: uid(req), bank, date: t.date, description: t.description, amountCents: t.amountCents, type: rd.type, category: s.category, necessity: s.necessity,
-          status: (s.source === 'user' || s.source === 'rule') && !rd.uncertain ? 'CLASSIFIED' as const : 'PENDING' as const, page: t.page, uncertain: rd.uncertain, confidence: rd.confidence, directionReason: rd.directionReason, confirmed: false,
-          fingerprint: crypto.createHash('sha256').update(`${uid(req)}|${base}|${n}`).digest('hex') }; });
+      const { bank, pages, txs, warnings } = await parsePdf(f.buffer);
+      const { rows, aiApplied } = await prepareRows(uid(req), bank, txs);
       const st = await prisma.$transaction(async tx => { // tudo ou nada
         const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
         const r = await tx.transaction.createMany({ data: rows.map(r => ({ ...r, statementId: s.id })), skipDuplicates: true });
@@ -72,6 +78,73 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
 api.get('/statements', async (req, res) => res.json(await prisma.statement.findMany({ where: { userId: uid(req) }, orderBy: { createdAt: 'desc' } })));
 api.delete('/statements/:id', async (req, res) => { // cascade remove as transações
   const r = await prisma.statement.deleteMany({ where: { id: req.params.id, userId: uid(req) } }); res.status(r.count ? 204 : 404).end(); });
+// Atualizar extrato: o PDF do mês fechado entra por cima do parcial sem
+// excluir tudo e importar de novo. A prévia não grava nada e mostra só a
+// diferença. Confirmar reenvia o arquivo, recalcula e aplica numa transação.
+// O PDF fica só em memória nos dois passos, como na importação.
+async function buildUpdate(userId: string, statementId: string, f: Express.Multer.File) {
+  const st = await prisma.statement.findFirst({ where: { id: statementId, userId } });
+  if (!st) throw Object.assign(new Error('Extrato não encontrado'), { status: 404 });
+  if (st.status === 'ERROR') throw Object.assign(new Error('Este extrato falhou na importação. Exclua e importe o PDF de novo.'), { status: 409 });
+  const fileHash = crypto.createHash('sha256').update(f.buffer).digest('hex');
+  const other = await prisma.statement.findFirst({ where: { userId, fileHash, id: { not: st.id } } });
+  if (other) throw Object.assign(new Error('Este arquivo já foi importado em outro extrato'), { status: 409 });
+  const { bank, pages, txs, warnings } = await parsePdf(f.buffer);
+  if (!txs.length) throw Object.assign(new Error('Nenhuma movimentação foi lida neste PDF, então nada foi atualizado.'), { status: 400 });
+  const { rows, aiApplied } = await prepareRows(userId, bank, txs);
+  const existing = await prisma.transaction.findMany({ where: { userId, statementId: st.id }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
+  const external = new Set<string>((await prisma.transaction.findMany({ where: { userId, fingerprint: { in: rows.map(r => r.fingerprint) }, NOT: { statementId: st.id } }, select: { fingerprint: true } })).map((t: any) => t.fingerprint));
+  const diff = diffStatement(existing, rows, external);
+  const notes = [...warnings];
+  if (st.bank && bank && st.bank !== bank) notes.push(`O PDF parece ser de outro banco (${bank}) e este extrato é do ${st.bank}. Confira antes de confirmar.`);
+  if (existing.length && diff.period && !existing.some(t => t.date >= diff.period!.from && t.date <= diff.period!.to))
+    notes.push('O PDF novo não tem nenhum dia em comum com este extrato. Confira se é o mês certo antes de confirmar.');
+  const lowCount = [...diff.added, ...diff.changed.map(c => c.incoming)].filter(t => t.confidence === 'LOW' && t.uncertain).length;
+  return { st, bank, pages, fileHash, warnings: notes, aiApplied, existing, diff, lowCount }; }
+const updateView = (u: Awaited<ReturnType<typeof buildUpdate>>, fileName: string) => ({
+  statement: { id: u.st.id, fileName: u.st.fileName, status: u.st.status },
+  file: { name: fileName, bank: u.bank, pages: u.pages, warnings: u.warnings },
+  period: u.diff.period, lowCount: u.lowCount, aiDirection: u.aiApplied,
+  counts: { added: u.diff.added.length, changed: u.diff.changed.length, removed: u.diff.removed.length,
+    unchanged: u.diff.unchanged, keptOutside: u.diff.keptOutside.length, duplicates: u.diff.duplicates.length },
+  added: u.diff.added, removed: u.diff.removed,
+  changed: u.diff.changed.map(c => ({ id: c.existing.id, fields: c.fields, before: c.existing, after: c.incoming })) });
+api.post('/statements/:id/update/preview', up.single('file'), async (req, res, next) => { try {
+  if (!req.file) return res.status(400).json({ error: 'Envie o PDF do extrato atualizado' });
+  res.json(updateView(await buildUpdate(uid(req), req.params.id, req.file), req.file.originalname));
+} catch (e: any) { if (e.status) return res.status(e.status).json({ error: e.message }); next(e); } });
+api.post('/statements/:id/update/apply', up.single('file'), async (req, res, next) => { try {
+  if (!req.file) return res.status(400).json({ error: 'Envie o PDF do extrato atualizado' });
+  const u = await buildUpdate(uid(req), req.params.id, req.file);
+  if (u.lowCount && req.body?.acceptLow !== 'true')
+    return res.status(409).json({ error: `${u.lowCount} movimentação(ões) com direção incerta precisam de aceite explícito`, code: 'LOW_CONFIDENCE', lowCount: u.lowCount });
+  const confirmed = u.st.status === 'PROCESSED'; // extrato já confirmado: a diferença entra confirmada, sem revisar o mês inteiro de novo
+  const applied = await prisma.$transaction(async tx => {
+    if (u.diff.removed.length) await tx.transaction.deleteMany({ where: { id: { in: u.diff.removed.map(t => t.id) }, userId: uid(req) } });
+    for (const c of u.diff.changed) { // preserva categoria, classificação e edições já feitas; só o campo que o PDF corrigiu muda, com histórico
+      const category = c.existing.category ?? c.incoming.category;
+      const type = c.fields.includes('type') ? c.incoming.type : c.existing.type;
+      const data = { date: c.fields.includes('date') ? c.incoming.date : c.existing.date,
+        description: c.fields.includes('description') ? c.incoming.description : c.existing.description,
+        amountCents: c.fields.includes('amountCents') ? c.incoming.amountCents : c.existing.amountCents, type,
+        category, necessity: type === 'EXPENSE' ? (c.existing.necessity ?? c.incoming.necessity) : null,
+        status: category ? 'CLASSIFIED' as const : 'PENDING' as const, page: c.incoming.page, bank: u.bank,
+        uncertain: c.fields.includes('type') ? c.incoming.uncertain : (c.existing.uncertain ?? false),
+        confidence: c.fields.includes('type') ? c.incoming.confidence : (c.existing.confidence as any),
+        directionReason: c.fields.includes('type') ? c.incoming.directionReason : c.existing.directionReason,
+        fingerprint: c.incoming.fingerprint };
+      const changes = diffFields(snap(c.existing), data as Partial<Snapshot>);
+      await tx.transaction.update({ where: { id: c.existing.id }, data });
+      if (changes.length) await tx.transactionEdit.createMany({ data: changes.map(ch => ({ userId: uid(req), transactionId: c.existing.id, batchId: crypto.randomUUID(), ...ch })) }); }
+    const created = u.diff.added.length
+      ? await tx.transaction.createMany({ data: u.diff.added.map(r => ({ ...r, statementId: u.st.id, confirmed })), skipDuplicates: true }) : { count: 0 };
+    const txCount = u.existing.length - u.diff.removed.length + created.count;
+    await tx.statement.update({ where: { id: u.st.id }, data: { fileName: req.file!.originalname, bank: u.bank, pages: u.pages,
+      fileHash: u.fileHash, error: u.warnings.join(' ') || null, txCount, duplicates: u.diff.duplicates.length } });
+    return { added: created.count, changed: u.diff.changed.length, removed: u.diff.removed.length, txCount }; });
+  res.json({ ok: true, statementId: u.st.id, status: u.st.status, ...applied,
+    counts: { unchanged: u.diff.unchanged, keptOutside: u.diff.keptOutside.length, duplicates: u.diff.duplicates.length } });
+} catch (e: any) { if (e.status) return res.status(e.status).json({ error: e.message }); next(e); } });
 const csvCell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // evita injeção de fórmula no Excel
 const T_NAME = { INCOME: 'Receita', EXPENSE: 'Despesa', TRANSFER: 'Transferência', REFUND: 'Estorno' } as const, N_NAME = { ESSENTIAL: 'Essencial', NON_ESSENTIAL: 'Não essencial' } as const;
 api.get('/transactions/export', async (req, res, next) => { try { // mesmos filtros da listagem; CSV com ; e vírgula decimal para abrir direto no Excel brasileiro
