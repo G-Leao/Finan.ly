@@ -49,7 +49,8 @@ export const nubank: BankParser = {
       if (!dir) { const i = IN_KW.test(title), o = OUT_KW.test(title); dir = i && !o ? 'IN' : o && !i ? 'OUT' : null; if (dir) reason = 'palavra-chave'; }
       const refund = refundKind(title);
       if (refund && (!dir || reason === 'palavra-chave')) { dir = refundDirection(refund); reason = 'palavra-chave'; }
-      if (INVEST_TITLE.test(title) && reason !== 'sinal') { dir = /^resgate/i.test(title) ? 'IN' : 'OUT'; reason = 'palavra-chave'; }
+      // A seção do PDF vence o título: "Resgate de empréstimo" na seção de saídas é saída, não entrada.
+      if (INVEST_TITLE.test(title) && (!dir || reason === 'palavra-chave')) { dir = /^resgate/i.test(title) ? 'IN' : 'OUT'; reason = 'palavra-chave'; }
       const type: TxType = OWN.test(desc) ? 'TRANSFER' : refund ? refundType(refund, dir) : dir === 'IN' ? 'INCOME' : 'EXPENSE';
       if (dir === 'IN') inSum += cents; else if (dir === 'OUT') outSum += cents; else if (type !== 'TRANSFER') unknown++;
       txs.push({ date: cur, description: desc, amountCents: cents, type, page: pi + 1, uncertain: !dir && type !== 'TRANSFER', reason: reason || 'indefinido' });

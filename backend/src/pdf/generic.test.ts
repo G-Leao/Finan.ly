@@ -80,6 +80,10 @@ describe('parser genérico', () => {
     ]);
     expect(r.warnings).toEqual([]);
   });
+  it('seção do PDF vence o título de investimento', () => {
+    const r = run('Saídas\n12/09/2025 Resgate de empréstimo pagamento 319,61');
+    expect(r.txs.map(x => [x.type, x.amountCents, x.reason])).toEqual([['EXPENSE', 31961, 'seção do PDF']]);
+  });
   it('estorno genérico segue a evidência forte do saldo', () => {
     expect(pick('Extrato Banco Exemplo\n01/09/2025 SALDO ANTERIOR 1.000,00\n02/09/2025 ESTORNO LOJA ABC 50,00 1.050,00\n03/09/2025 ESTORNO PLATAFORMA 70,00 980,00').map(x => x[0]))
       .toEqual(['REFUND', 'EXPENSE']);
