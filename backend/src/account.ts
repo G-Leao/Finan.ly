@@ -28,6 +28,7 @@ accountApi.get('/me', async (req, res, next) => {
 // em nenhuma caixa.
 accountApi.post('/me/username', async (req, res, next) => {
   try {
+    if ((req as any).demo === true) return res.status(403).json({ error: 'A conta de demonstração não pode ser alterada.' });
     const p = z.object({ username: usernameSchema, password: z.string().min(1).max(100) }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: `Nome de usuário inválido. ${USERNAME_HINT}` });
     const u = await prisma.user.findUnique({ where: { id: uid(req) } });
@@ -76,6 +77,7 @@ accountApi.get('/me/export', async (req, res, next) => { try { // LGPD: cópia d
   res.setHeader('Content-Disposition', 'attachment; filename="finanly-meus-dados.json"');
   res.json({ exportedAt: new Date().toISOString(), user, statements, transactions, goals, rules, edits, directionRules }); } catch (e) { next(e); } });
 accountApi.delete('/me', async (req, res, next) => { try { // exclusão total: o banco apaga extratos, movimentações, metas e regras em cascata
+  if ((req as any).demo === true) return res.status(403).json({ error: 'A conta de demonstração não pode ser excluída.' });
   const b = z.object({ password: z.string().min(1).max(100) }).parse(req.body);
   const u = await prisma.user.findUnique({ where: { id: uid(req) } });
   if (!u || !(await bcrypt.compare(b.password, u.passwordHash))) return res.status(403).json({ error: 'Senha incorreta' });
