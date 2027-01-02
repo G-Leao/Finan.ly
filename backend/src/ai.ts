@@ -3,6 +3,7 @@ import { aggregateSummary } from './summary';
 import { parseAnalysis } from './aiReport';
 import { itemPayload, mergeReviews, prepareItems } from './aiItems';
 import { isTimeout, providerError, timeoutError, withTransientRetry } from './aiProvider';
+import { AI_DATA_GUARD, clampLimit } from './security';
 const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
 export interface Range { from?: Date; to?: Date }
 async function openai(body: object) {
@@ -24,7 +25,7 @@ async function gemini(system: string, user: string, json: boolean, maxTokens?: n
   const model = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
   let r: Response;
   try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', signal: AbortSignal.timeout(45000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
@@ -78,7 +79,7 @@ export async function summary(userId: string, r: Range) {
 }
 export async function topExpenses(userId: string, r: Range, limit = 10) {
   const tx = await load(userId, r);
-  return tx.filter(t => t.type === 'EXPENSE').sort((a, b) => b.amountCents - a.amountCents).slice(0, Math.min(limit, 20))
+  return tx.filter(t => t.type === 'EXPENSE').sort((a, b) => b.amountCents - a.amountCents).slice(0, clampLimit(limit, 20))
     .map(t => ({ data: t.date.toISOString().slice(0, 10), descricao: t.description.slice(0, 40), categoria: t.category ?? 'Pendente', valor: R(t.amountCents) }));
 }
 export async function recurring(userId: string, r: Range) { // mesma descrição normalizada em 2+ meses distintos
@@ -93,7 +94,7 @@ export async function simulate(userId: string, category: string, percent: number
   const total = tx.reduce((s, t) => s + t.amountCents, 0); const months = new Set(tx.map(t => month(t.date))).size || 1; const p = Math.min(Math.max(percent, 0), 100);
   return { categoria: category, totalNoPeriodo: R(total), mediaMensal: R(total / months), reducaoPercentual: p, economiaMensalEstimada: R((total / months) * p / 100) };
 }
-const RULES = 'Responda em português do Brasil. Use SOMENTE os dados fornecidos; nunca invente valores, datas ou transações. Não faça julgamentos pessoais; deixe claro quando algo for hipótese. Valores em reais.';
+const RULES = `Responda em português do Brasil. Use SOMENTE os dados fornecidos; nunca invente valores, datas ou transações. Não faça julgamentos pessoais; deixe claro quando algo for hipótese. Valores em reais. ${AI_DATA_GUARD}`;
 export async function analysis(userId: string, r: Range) {
   const tx = await load(userId, r);
   if (!tx.length) throw Object.assign(new Error('Sem movimentações no período'), { status: 400 });
@@ -165,7 +166,7 @@ export async function categorizePending(userId: string) { // envia só id + desc
   const rows = await prisma.transaction.findMany({ where: { userId, status: 'PENDING' }, select: { id: true, description: true }, take: 100 });
   if (!rows.length) return { classified: 0, remaining: 0 };
   const text = await aiText(
-    `Classifique cada descrição de transação bancária em UMA categoria: ${CATEGORIES.join(', ')}. Se não tiver certeza, use null. Retorne JSON {"items":[{"id":"...","category":"..."|null}]}. Não invente ids.`,
+    `Classifique cada descrição de transação bancária em UMA categoria: ${CATEGORIES.join(', ')}. Se não tiver certeza, use null. Retorne JSON {"items":[{"id":"...","category":"..."|null}]}. Não invente ids. ${AI_DATA_GUARD}`,
     JSON.stringify(rows.map(r => ({ id: r.id, descricao: r.description.slice(0, 60) }))), true);
   let items: any[] = []; try { items = JSON.parse(text).items ?? []; } catch { /* mantém pendentes */ }
   const ids = new Set(rows.map(r => r.id)); let n = 0;

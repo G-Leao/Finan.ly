@@ -11,25 +11,35 @@ import { aiStatus } from './aiProvider';
 import { goalsApi } from './goals';
 import { rulesApi } from './rules';
 import { accountApi } from './account';
+import { isSensitivePath } from './security';
 
 const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false); // TRUST_PROXY=1 atrás de proxy (Render)
 app.use(helmet());
 
-const limit = (windowMs: number, max: number | ((r: any) => number), error: string, keyGenerator?: (r: any) => string) =>
-  rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error }, ...(keyGenerator ? { keyGenerator } : {}) });
+const limit = (windowMs: number, max: number | ((r: any) => number), error: string, keyGenerator?: (r: any) => string, skip?: (r: any) => boolean) =>
+  rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error }, ...(keyGenerator ? { keyGenerator } : {}), ...(skip ? { skip } : {}) });
 
 const origins = (process.env.CORS_ORIGIN ?? '').split(',').map(o => o.trim()).filter(Boolean);
 if (!origins.length && process.env.NODE_ENV === 'production') throw new Error('CORS_ORIGIN é obrigatório em produção');
 app.use(cors({ origin: origins.length ? origins : false }));
 app.use(express.json({ limit: '1mb' }));
+app.use((req, res, next) => { // dado financeiro e token nunca ficam em cache
+  if (isSensitivePath(req.path)) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 app.get('/health', (_q, res) => {
-  // Mostra se a IA está configurada neste serviço, sem expor chave nenhuma.
-  res.json({ ok: true, ai: aiStatus() });
+  // Mostra só se a IA está configurada, sem provedor, modelo ou chave.
+  res.json({ ok: true, ai: { configured: aiStatus().configured } });
 });
 
 app.use('/auth', limit(15 * 60e3, 20, 'Muitas tentativas. Aguarde alguns minutos.'), auth);
+const byUser = (r: any) => r.userId;
+app.use('/api', requireAuth, limit(15 * 60e3, 900, 'Muitas requisições. Aguarde alguns minutos.', byUser));
+app.use('/api/statements', requireAuth, limit(60 * 60e3, r => (r.demo ? 10 : 30), 'Limite de importações atingido. Tente mais tarde.', byUser, r => r.method !== 'POST'));
+app.use('/api/transactions/export', requireAuth, limit(60 * 60e3, 20, 'Limite de exportações atingido. Tente mais tarde.', byUser));
+app.use('/api/me', requireAuth, limit(60 * 60e3, 20, 'Muitas tentativas nesta conta. Aguarde alguns minutos.', byUser, r => r.method === 'GET'));
 app.use('/api', requireAuth, api);
 app.use('/api/ai', requireAuth, limit(60 * 60e3, r => (r.demo ? 10 : 60), 'Limite de uso da IA atingido. Tente mais tarde.', r => r.userId), aiApi); // demo compartilha teto menor, para proteger o custo da IA
 app.use('/api', requireAuth, accountApi);

@@ -4,8 +4,9 @@ import { diffFields, revertData, Snapshot } from './history'; import { applyLear
 import { classifyDirections, directionAiEnabled } from './directionAi';
 import { aggregateSummary } from './summary';
 import { diffStatement } from './statementUpdate';
+import { safeFileName, uploadTotalExceeds } from './security';
 export const api = Router();
-const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36 },
+const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6, files: 36, fields: 10, fieldSize: 1024, parts: 46 },
   fileFilter: (_r, f, cb) => cb(null, f.mimetype === 'application/pdf') });
 const uid = (req: any): string => req.userId;
 const TYPES = ['INCOME','EXPENSE','TRANSFER','REFUND'] as const;
@@ -59,6 +60,7 @@ async function prepareRows(userId: string, bank: string, txs: Awaited<ReturnType
   return { rows, aiApplied }; }
 api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
   const files = (req.files as Express.Multer.File[]) ?? []; const results = [];
+  if (uploadTotalExceeds(files)) return res.status(413).json({ error: 'Os arquivos somam mais de 30 MB. Importe em lotes menores.' });
   for (const f of files) { // nada vai ao dashboard: tudo entra como "em revisão" até o usuário confirmar
     let logError = true;
     try {
@@ -67,13 +69,13 @@ api.post('/statements', up.array('files', 36), async (req, res, next) => { try {
       const { bank, pages, txs, warnings } = await parsePdf(f.buffer);
       const { rows, aiApplied } = await prepareRows(uid(req), bank, txs);
       const st = await prisma.$transaction(async tx => { // tudo ou nada
-        const s = await tx.statement.create({ data: { userId: uid(req), fileName: f.originalname, bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
+        const s = await tx.statement.create({ data: { userId: uid(req), fileName: safeFileName(f.originalname), bank, pages, status: 'REVIEW', fileHash, error: warnings.join(' ') || null } });
         const r = await tx.transaction.createMany({ data: rows.map(r => ({ ...r, statementId: s.id })), skipDuplicates: true });
         return tx.statement.update({ where: { id: s.id }, data: { txCount: r.count, duplicates: rows.length - r.count } }); });
-      results.push({ file: f.originalname, ok: true, statementId: st.id, imported: st.txCount, duplicatesSkipped: st.duplicates, warnings, aiDirection: aiApplied, aiEnabled: directionAiEnabled() });
+      results.push({ file: safeFileName(f.originalname), ok: true, statementId: st.id, imported: st.txCount, duplicatesSkipped: st.duplicates, warnings, aiDirection: aiApplied, aiEnabled: directionAiEnabled() });
     } catch (e: any) {
-      if (logError) await prisma.statement.create({ data: { userId: uid(req), fileName: f.originalname, status: 'ERROR', error: e.message } });
-      results.push({ file: f.originalname, ok: false, error: e.message }); } }
+      if (logError) await prisma.statement.create({ data: { userId: uid(req), fileName: safeFileName(f.originalname), status: 'ERROR', error: e.message } });
+      results.push({ file: safeFileName(f.originalname), ok: false, error: e.message }); } }
   res.json({ results }); } catch (e) { next(e); } });
 api.get('/statements', async (req, res) => res.json(await prisma.statement.findMany({ where: { userId: uid(req) }, orderBy: { createdAt: 'desc' } })));
 api.delete('/statements/:id', async (req, res) => { // cascade remove as transações
@@ -111,7 +113,7 @@ const updateView = (u: Awaited<ReturnType<typeof buildUpdate>>, fileName: string
   changed: u.diff.changed.map(c => ({ id: c.existing.id, fields: c.fields, before: c.existing, after: c.incoming })) });
 api.post('/statements/:id/update/preview', up.single('file'), async (req, res, next) => { try {
   if (!req.file) return res.status(400).json({ error: 'Envie o PDF do extrato atualizado' });
-  res.json(updateView(await buildUpdate(uid(req), req.params.id, req.file), req.file.originalname));
+  res.json(updateView(await buildUpdate(uid(req), req.params.id, req.file), safeFileName(req.file.originalname)));
 } catch (e: any) { if (e.status) return res.status(e.status).json({ error: e.message }); next(e); } });
 api.post('/statements/:id/update/apply', up.single('file'), async (req, res, next) => { try {
   if (!req.file) return res.status(400).json({ error: 'Envie o PDF do extrato atualizado' });
@@ -139,7 +141,7 @@ api.post('/statements/:id/update/apply', up.single('file'), async (req, res, nex
     const created = u.diff.added.length
       ? await tx.transaction.createMany({ data: u.diff.added.map(r => ({ ...r, statementId: u.st.id, confirmed })), skipDuplicates: true }) : { count: 0 };
     const txCount = u.existing.length - u.diff.removed.length + created.count;
-    await tx.statement.update({ where: { id: u.st.id }, data: { fileName: req.file!.originalname, bank: u.bank, pages: u.pages,
+    await tx.statement.update({ where: { id: u.st.id }, data: { fileName: safeFileName(req.file!.originalname), bank: u.bank, pages: u.pages,
       fileHash: u.fileHash, error: u.warnings.join(' ') || null, txCount, duplicates: u.diff.duplicates.length } });
     return { added: created.count, changed: u.diff.changed.length, removed: u.diff.removed.length, txCount }; });
   res.json({ ok: true, statementId: u.st.id, status: u.st.status, ...applied,
@@ -148,7 +150,7 @@ api.post('/statements/:id/update/apply', up.single('file'), async (req, res, nex
 const csvCell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }; // evita injeção de fórmula no Excel
 const T_NAME = { INCOME: 'Receita', EXPENSE: 'Despesa', TRANSFER: 'Transferência', REFUND: 'Estorno' } as const, N_NAME = { ESSENTIAL: 'Essencial', NON_ESSENTIAL: 'Não essencial' } as const;
 api.get('/transactions/export', async (req, res, next) => { try { // mesmos filtros da listagem; CSV com ; e vírgula decimal para abrir direto no Excel brasileiro
-  const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().optional(), type: z.enum(TYPES).optional(), q: z.string().optional(), bank: z.string().optional(), min: z.coerce.number().optional(), max: z.coerce.number().optional() }).parse(req.query);
+  const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().max(40).optional(), type: z.enum(TYPES).optional(), q: z.string().max(100).optional(), bank: z.string().max(60).optional(), min: z.coerce.number().min(0).max(1e9).optional(), max: z.coerce.number().min(0).max(1e9).optional() }).parse(req.query);
   const rows = await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: q.type, category: q.category === 'Pendente' ? null : q.category, bank: q.bank,
     amountCents: { gte: q.min !== undefined ? Math.round(q.min * 100) : undefined, lte: q.max !== undefined ? Math.round(q.max * 100) : undefined }, date: { gte: q.from, lte: q.to },
     description: q.q ? { contains: q.q, mode: 'insensitive' } : undefined }, orderBy: { date: 'asc' }, take: 20000 });
@@ -156,7 +158,7 @@ api.get('/transactions/export', async (req, res, next) => { try { // mesmos filt
     ...rows.map(t => [t.date.toISOString().slice(0, 10).split('-').reverse().join('/'), t.description, (t.amountCents / 100).toFixed(2).replace('.', ','), T_NAME[t.type], t.category ?? 'Pendente', t.necessity ? N_NAME[t.necessity] : '', t.bank ?? '', t.page ?? ''].map(csvCell).join(';'))];
   res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="finanly-movimentacoes.csv"'); res.send('\uFEFF' + lines.join('\r\n')); } catch (e) { next(e); } });
 api.get('/transactions', async (req, res, next) => { try {
-  const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().optional(), type: z.enum(TYPES).optional(), q: z.string().optional(), bank: z.string().optional(), min: z.coerce.number().optional(), max: z.coerce.number().optional() }).parse(req.query);
+  const q = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), category: z.string().max(40).optional(), type: z.enum(TYPES).optional(), q: z.string().max(100).optional(), bank: z.string().max(60).optional(), min: z.coerce.number().min(0).max(1e9).optional(), max: z.coerce.number().min(0).max(1e9).optional() }).parse(req.query);
   res.json(await prisma.transaction.findMany({ where: { userId: uid(req), confirmed: true, type: q.type, category: q.category === 'Pendente' ? null : q.category, bank: q.bank,
     amountCents: { gte: q.min !== undefined ? Math.round(q.min * 100) : undefined, lte: q.max !== undefined ? Math.round(q.max * 100) : undefined },
     date: { gte: q.from, lte: q.to }, description: q.q ? { contains: q.q, mode: 'insensitive' } : undefined }, orderBy: { date: 'desc' }, take: 500 }));
@@ -185,7 +187,7 @@ api.post('/transactions', async (req, res, next) => { try { // cadastro manual: 
   res.status(201).json(await prisma.transaction.create({ data: { userId: uid(req), source: 'MANUAL', bank: 'Manual', date: b.date, description: b.description, amountCents: Math.round(b.amount * 100),
     type: b.type, category: b.category, necessity: b.type === 'EXPENSE' ? b.necessity : null, status: 'CLASSIFIED', confirmed: true, fingerprint: `manual:${crypto.randomUUID()}` } })); } catch (e) { next(e); } });
 api.post('/transactions/bulk', async (req, res, next) => { try {
-  const b = z.object({ ids: z.array(z.string()).min(1).max(500), category: changeShape.category, type: changeShape.type, necessity: changeShape.necessity }).parse(req.body);
+  const b = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500), category: changeShape.category, type: changeShape.type, necessity: changeShape.necessity }).parse(req.body);
   const rows = await prisma.transaction.findMany({ where: { id: { in: b.ids }, userId: uid(req) } }); const out = [];
   for (const cur of rows) out.push(await applyChange(uid(req), cur, { category: b.category, type: b.type, necessity: b.necessity }));
   res.json(out); } catch (e) { next(e); } });

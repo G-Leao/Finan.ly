@@ -3,6 +3,8 @@
 // vazio e a importação segue com as regras locais e a revisão manual.
 // Para a IA vão só descrições curtas e o palpite atual. Sem valores, sem datas,
 // sem nome do arquivo e sem nenhum dado da conta.
+import { AI_DATA_GUARD } from './security';
+
 export type AiDir = 'INCOME' | 'EXPENSE';
 
 export interface DirectionCandidate { key: string; description: string; guess: AiDir }
@@ -32,13 +34,14 @@ export async function classifyDirections(candidates: DirectionCandidate[]): Prom
     'Use só a descrição. Pix ou transferência recebida, salário, benefício, cashback, rendimento e estorno ou reembolso de compra são INCOME.',
     'Compra, pagamento, boleto, tarifa, saque, débito automático, mensalidade, pix enviado e estorno ou reembolso de venda são EXPENSE, porque desfazem um recebimento.',
     'Se a descrição não deixar claro, omita o item em vez de chutar. Não invente ids.',
+    AI_DATA_GUARD,
     'Responda somente JSON no formato {"items":[{"id":"...","direction":"INCOME"|"EXPENSE"}]}.',
     JSON.stringify(unique.map(c => ({ id: c.key, descricao: c.description.slice(0, 80), palpiteAtual: c.guess }))),
   ].join('\n');
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL())}:generateContent`, {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
